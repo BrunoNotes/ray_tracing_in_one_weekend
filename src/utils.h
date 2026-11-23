@@ -34,3 +34,35 @@ static inline f32 f32Random() {
 static inline f32 f32RandomReal(f32 min, f32 max) {
     return min + (max - min) * f32Random();
 }
+
+static Vec3f32 vec3f32Random() {
+    return (Vec3f32){.x = f32Random(), .y = f32Random(), .z = f32Random()};
+}
+
+static Vec3f32 vec3f32RandomReal(f32 min, f32 max) {
+    return (Vec3f32){
+        .x = f32RandomReal(min, max),
+        .y = f32RandomReal(min, max),
+        .z = f32RandomReal(min, max)
+    };
+}
+
+static inline Vec3f32 vec3f32RandomUnitVector() {
+    while (true) {
+        Vec3f32 p = vec3f32RandomReal(-1.0, 1.0);
+        f32 lensq = vec3f32LengthSquared(p);
+
+        // if (1e-160 < lensq && lensq <= 1.0)
+        if (1e-30f < lensq && lensq <= 1.0)
+            return vec3f32DivScalar(p, sqrtf(lensq));
+    }
+}
+
+static inline Vec3f32 vec3f32RandomOnHemisphere(Vec3f32 normal) {
+    Vec3f32 on_unit_sphere = vec3f32RandomUnitVector();
+    // In the same hemisphere as the normal
+    if (vec3f32Dot(on_unit_sphere, normal) > 0.0)
+        return on_unit_sphere;
+    else
+        return vec3f32Negative(on_unit_sphere);
+}

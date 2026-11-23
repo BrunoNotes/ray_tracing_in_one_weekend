@@ -9,7 +9,7 @@
 /*
    https://raytracing.github.io/books/RayTracingInOneWeekend.html
 
-   stoped at: 9. Diffuse Materials
+   stoped at: 9.4. True Lambertian Reflection
 */
 
 int main(void) {
@@ -39,6 +39,7 @@ int main(void) {
     cam.aspect_ratio = 16.0 / 9.0;
     cam.img_width = 400;
     cam.samples_per_pixel = 100;
+    cam.max_depth = 50;
 
     cameraRender(&cam, &world);
 

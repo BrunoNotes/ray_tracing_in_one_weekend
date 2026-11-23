@@ -6,7 +6,7 @@
 
 typedef struct {
     f32 aspect_ratio, pixel_samples_scale;
-    i32 img_width, img_height, samples_per_pixel;
+    i32 img_width, img_height, samples_per_pixel, max_depth;
     Point3 center, pixel00_loc;
     Vec3f32 pixel_delta_u, pixel_delta_v;
 } Camera;
@@ -18,6 +18,8 @@ void cameraInit(Camera* camera) {
         camera->img_width = 100;
     if (camera->samples_per_pixel <= 0)
         camera->samples_per_pixel = 10;
+    if (camera->max_depth <= 0)
+        camera->max_depth = 10;
 
     camera->img_height = (i32)(camera->img_width / camera->aspect_ratio);
     camera->img_height = (camera->img_height < 1) ? 1 : camera->img_height;
@@ -57,12 +59,22 @@ void cameraInit(Camera* camera) {
     );
 }
 
-Color cameraRayColor(Camera* camera, Ray* r, BN_arrayHitRecord* world) {
-    (void)camera;
+Color cameraRayColor(
+    Camera* camera, Ray* r, i32 depth, BN_arrayHitRecord* world
+) {
+    // If we've exceeded the ray bounce limit, no more light is gathered.
+    if (depth <= 0)
+        return (Color){0};
+
     HitRecord rec;
-    if (hitRecordHitArray(r, intervalInit(0, infinity), world, &rec)) {
+    if (hitRecordHitArray(r, intervalInit(0.001, infinity), world, &rec)) {
+        Vec3f32 direction = vec3f32RandomOnHemisphere(rec.normal);
         return vec3f32MultScalar(
-            vec3f32Add(rec.normal, (Color){.r = 1.0, .g = 1.0, .b = 1.0}), 0.5
+            cameraRayColor(
+                camera, &(Ray){.origin = rec.p, .direction = direction},
+                depth - 1, world
+            ),
+            0.5
         );
     }
 
@@ -130,7 +142,8 @@ void cameraRender(Camera* camera, BN_arrayHitRecord* world) {
             Color pixel_color = {0};
             for (i32 sample = 0; sample < camera->samples_per_pixel; sample++) {
                 Ray r = cameraGetRay(camera, i, j);
-                Color ray_color = cameraRayColor(camera, &r, world);
+                Color ray_color =
+                    cameraRayColor(camera, &r, camera->max_depth, world);
 
                 pixel_color = vec3f32Add(pixel_color, ray_color);
             }
