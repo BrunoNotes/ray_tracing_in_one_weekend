@@ -5,8 +5,8 @@
 #include "ray.h"
 
 typedef struct {
-    f32 aspect_ratio;
-    i32 img_width, img_height;
+    f32 aspect_ratio, pixel_samples_scale;
+    i32 img_width, img_height, samples_per_pixel;
     Point3 center, pixel00_loc;
     Vec3f32 pixel_delta_u, pixel_delta_v;
 } Camera;
@@ -16,9 +16,13 @@ void cameraInit(Camera* camera) {
         camera->aspect_ratio = 1.0;
     if (camera->img_width <= 0)
         camera->img_width = 100;
+    if (camera->samples_per_pixel <= 0)
+        camera->samples_per_pixel = 10;
 
     camera->img_height = (i32)(camera->img_width / camera->aspect_ratio);
     camera->img_height = (camera->img_height < 1) ? 1 : camera->img_height;
+
+    camera->pixel_samples_scale = 1.0 / camera->samples_per_pixel;
 
     camera->center = (Point3){.x = 0.0, .y = 0.0, .z = 0.0};
 
@@ -74,6 +78,33 @@ Color cameraRayColor(Camera* camera, Ray* r, BN_arrayHitRecord* world) {
     );
 }
 
+Vec3f32 sampleSquare() {
+    return (Vec3f32){
+        .x = f32Random() - 0.5,
+        .y = f32Random() - 0.5,
+        .z = 0,
+    };
+}
+
+Ray cameraGetRay(Camera* camera, i32 i, i32 j) {
+    // Construct a camera ray originating from the origin and directed at
+    // randomly sampled point around the pixel location i, j.
+    Vec3f32 offset = sampleSquare();
+
+    Vec3f32 pixel_sample = vec3f32Add(
+        camera->pixel00_loc,
+        vec3f32Add(
+            vec3f32MultScalar(camera->pixel_delta_u, (i + offset.x)),
+            vec3f32MultScalar(camera->pixel_delta_v, (j + offset.y))
+        )
+    );
+
+    Vec3f32 ray_origin = camera->center;
+    Vec3f32 ray_direction = vec3f32Sub(pixel_sample, ray_origin);
+
+    return (Ray){.origin = ray_origin, .direction = ray_direction};
+}
+
 void cameraRender(Camera* camera, BN_arrayHitRecord* world) {
     cameraInit(camera);
 
@@ -96,18 +127,16 @@ void cameraRender(Camera* camera, BN_arrayHitRecord* world) {
             "Scanlines remaining: %d (%d%%)", (camera->img_height - j), pct
         );
         for (i32 i = 0; i < camera->img_width; i++) {
-            Vec3f32 pixel_center = vec3f32Add(
-                vec3f32Add(
-                    camera->pixel00_loc,
-                    vec3f32MultScalar(camera->pixel_delta_u, i)
-                ),
-                vec3f32MultScalar(camera->pixel_delta_v, j)
-            );
-            Vec3f32 ray_direction = vec3f32Sub(pixel_center, camera->center);
-            Ray r = {camera->center, ray_direction};
+            Color pixel_color = {0};
+            for (i32 sample = 0; sample < camera->samples_per_pixel; sample++) {
+                Ray r = cameraGetRay(camera, i, j);
+                Color ray_color = cameraRayColor(camera, &r, world);
 
-            Color pixel_color = cameraRayColor(camera, &r, world);
-            writeColor(f_ptr, &pixel_color);
+                pixel_color = vec3f32Add(pixel_color, ray_color);
+            }
+            Color scaled_pixel_color =
+                vec3f32MultScalar(pixel_color, camera->pixel_samples_scale);
+            writeColor(f_ptr, &scaled_pixel_color);
         }
     }
     bn_logInfof("Done");

@@ -9,7 +9,7 @@
 /*
    https://raytracing.github.io/books/RayTracingInOneWeekend.html
 
-   stoped at: 8. Antialiasing
+   stoped at: 9. Diffuse Materials
 */
 
 int main(void) {
@@ -38,6 +38,7 @@ int main(void) {
 
     cam.aspect_ratio = 16.0 / 9.0;
     cam.img_width = 400;
+    cam.samples_per_pixel = 100;
 
     cameraRender(&cam, &world);
 

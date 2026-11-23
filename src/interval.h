@@ -7,15 +7,15 @@ typedef struct {
 } Interval;
 
 static inline Interval intervalEmpty(void) {
-    return (Interval){ INFINITY, -INFINITY };
+    return (Interval){INFINITY, -INFINITY};
 }
 
 static inline Interval intervalUniverse(void) {
-    return (Interval){ -INFINITY, INFINITY };
+    return (Interval){-INFINITY, INFINITY};
 }
 
 static inline Interval intervalInit(f32 min, f32 max) {
-    return (Interval){ min, max };
+    return (Interval){min, max};
 }
 
 static inline f32 intervalSize(Interval i) {
@@ -30,3 +30,10 @@ static inline bool intervalSurrounds(Interval i, f32 x) {
     return i.min < x && x < i.max;
 }
 
+static inline f32 intervalClamp(Interval i, f32 x) {
+    if (x < i.min)
+        return i.min;
+    if (x > i.max)
+        return i.max;
+    return x;
+}
