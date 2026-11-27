@@ -153,7 +153,11 @@ typedef ptrdiff_t isize;
             #define NULL 0
         #endif
     #else
-        #define NULL ((void*)0)
+        #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+            #define NULL nullptr
+        #else
+            #define NULL ((void*)0)
+        #endif
     #endif
 #endif
 // clang-format on

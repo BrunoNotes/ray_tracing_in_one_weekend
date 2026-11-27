@@ -5,7 +5,7 @@ param (
 )
 
 $CC = "clang"
-$CFLAGS = "-Wall -Wextra"
+$CFLAGS = "-Wall -Wextra -std=c23"
 $DEBUG_FLAGS = "-DDEBUG -g"
 $RELEASE_FLAGS = "-DNDEBUG -O3"
 $IFLAGS = "-I.\vendor\include"
