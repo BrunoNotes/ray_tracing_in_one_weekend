@@ -2,8 +2,8 @@ config ?= debug
 
 CC := clang
 CFLAGS := -Wall -Wextra -lm -std=c23
-DEBUG_FLAGS := -DDEBUG -g -fsanitize=address
-# DEBUG_FLAGS := -DDEBUG -g
+# DEBUG_FLAGS := -DDEBUG -g -fsanitize=address
+DEBUG_FLAGS := -DDEBUG -g
 RELEASE_FLAGS := -DNDEBUG -O3
 IFLAGS := -I./vendor/include
 

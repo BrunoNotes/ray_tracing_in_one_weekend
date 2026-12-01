@@ -44,6 +44,15 @@ extern "C" {
 #endif
 
 // clang-format off
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+    #if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+        // _DEFAULT_SOURCE exposes BSD extensions glibc hides under -std=c23
+        #define _DEFAULT_SOURCE
+    #endif
+#endif
+// clang-format on
+
+// clang-format off
 #ifndef thread_local
     #define thread_local _Thread_local
 #endif
