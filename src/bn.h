@@ -448,6 +448,13 @@ void bn_allocatorFreeAll(BN_Allocator* alloc);
 #define bnAllocPushArrayNZ(alloc, T, len)                                      \
     (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T) * (len), true}, (alloc))
 
+// generic array
+typedef struct {
+    void* items;
+    u32 length;
+    u32 capacity;
+} BN_array;
+
 #define bn_arrayPrototype(T)                                                   \
     typedef struct {                                                           \
         T* items;                                                              \
@@ -543,6 +550,17 @@ bn_arrayPrototype(Vec4f64);
         bn_daReserve((da), new_size, (allocator));                             \
         (da)->length = (new_size);                                             \
     } while (0)
+
+typedef struct {
+    char* items;
+    u32 length;
+    u32 capacity;
+} BN_stringBuilder;
+
+void bn_stringBuilderAppendf(
+    BN_stringBuilder* builder, BN_Allocator* allocator, const char* fmt, ...
+);
+String bn_stringBuilderToString(BN_stringBuilder* builder);
 
 #ifndef BN_HASH_TABLE_INITIAL_CAPACITY
 #define BN_HASH_TABLE_INITIAL_CAPACITY 256
@@ -1096,6 +1114,35 @@ void bn_allocatorFreeAll(BN_Allocator* alloc) {
         break;
     }
     alloc->size = 0;
+}
+
+void bn_stringBuilderAppendf(
+    BN_stringBuilder* builder, BN_Allocator* allocator, const char* fmt, ...
+) {
+    va_list args;
+
+    va_start(args, fmt);
+    int n = vsnprintf(NULL, 0, fmt, args);
+    va_end(args);
+
+    bn_assert(n >= 0);
+
+    bn_daReserve(builder, builder->length + (u32)n + 1, allocator);
+
+    char* dest = builder->items + builder->length;
+
+    va_start(args, fmt);
+    vsnprintf(dest, (size_t)n + 1, fmt, args);
+    va_end(args);
+
+    builder->length += (u32)n;
+}
+
+String bn_stringBuilderToString(BN_stringBuilder* builder) {
+    return (String) {
+        .ptr = builder->items,
+        .length = builder-> length,
+    };
 }
 
 static inline u32 bn_fvn32aHash(u8* data, u32 length) {
