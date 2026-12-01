@@ -9,7 +9,7 @@
 /*
    https://raytracing.github.io/books/RayTracingInOneWeekend.html
 
-   stoped at: 9.4. True Lambertian Reflection
+   stoped at: 10. Metal
 */
 
 int main(void) {

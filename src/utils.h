@@ -9,14 +9,26 @@ typedef Vec3f32 Color;
 const f32 infinity = INFINITY;
 const f32 pi = 3.1415926535897932385;
 
-inline f32 f32DegreesToRadians(f32 degrees) {
+static inline f32 f32DegreesToRadians(f32 degrees) {
     return degrees * pi / 180.0;
+}
+
+static inline f32 linearToGamma(f32 linear_component) {
+    if(linear_component > 0)
+        return sqrtf(linear_component);
+
+    return 0;
 }
 
 static void writeColor(FILE* f_ptr, Color* pixel_color) {
     f32 r = pixel_color->r;
     f32 g = pixel_color->g;
     f32 b = pixel_color->b;
+
+    // Apply a linear to gamma transform for gamma 2
+    r = linearToGamma(r);
+    g = linearToGamma(g);
+    b = linearToGamma(b);
 
     // Translate the [0,1] component values to the byte range [0,255].
     static const Interval intensity = {.min = 0.000, .max = 0.999};

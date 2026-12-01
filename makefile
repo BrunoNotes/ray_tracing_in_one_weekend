@@ -1,5 +1,4 @@
 config ?= debug
-# config ?= release
 
 CC := clang
 CFLAGS := -Wall -Wextra -lm -std=c23
