@@ -17,12 +17,15 @@ typedef enum {
     HitRecordType_Sphere,
 } HitRecordType;
 
+typedef struct Material Material;
+
 typedef struct {
     Point3 p;
     Vec3f32 normal;
     f32 t;
     bool front_face;
     HitRecordType type;
+    Material* mat;
 
     Point3 center; // for sphere
     f32 radius;    // for sphere
