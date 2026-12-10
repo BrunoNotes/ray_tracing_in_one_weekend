@@ -264,8 +264,6 @@ void bn_log(BN_LogLevel level, const char* fmt, ...);
 #define bn_logPanicf(...) bn_log(BN_LogLevel_Panic, __VA_ARGS__)
 #define bn_logDebug(message) bn_log(BN_LogLevel_Debug, message)
 #define bn_logDebugf(...) bn_log(BN_LogLevel_Debug, __VA_ARGS__)
-#define bn_logFatal(message) bn_log(BN_LogLevel_Fatal, message)
-#define bn_logFatalf(...) bn_log(BN_LogLevel_Fatal, __VA_ARGS__)
 
 static BN_LogLevel bn_default_log_level =
     BN_DEBUG ? BN_LogLevel_Debug : BN_LogLevel_Info;
@@ -403,7 +401,7 @@ bn_arrayPrototype(String);
                     (allocator)                                                \
                 );                                                             \
             } else {                                                           \
-                u32 old_capacity = (da)->capacity;                             \
+                usize old_capacity = (da)->capacity;                           \
                 while ((expected_capacity) > (da)->capacity) {                 \
                     (da)->capacity *= 2;                                       \
                 }                                                              \
@@ -413,12 +411,17 @@ bn_arrayPrototype(String);
                     },                                                         \
                     (allocator)                                                \
                 );                                                             \
-                memcpy(                                                        \
-                    new_entries, (da)->items,                                  \
-                    old_capacity * sizeof(*(da)->items)                        \
-                );                                                             \
-                bn_allocatorFree((allocator), (da)->items);                    \
-                (da)->items = (__typeof__((da)->items))new_entries;            \
+                assert(new_entries != null);                                   \
+                if (new_entries != null) {                                     \
+                    memcpy(                                                    \
+                        new_entries, (da)->items,                              \
+                        old_capacity * sizeof(*(da)->items)                    \
+                    );                                                         \
+                    bn_allocatorFree((allocator), (da)->items);                \
+                    (da)->items = (__typeof__((da)->items))new_entries;        \
+                } else {                                                       \
+                    (da)->capacity = old_capacity;                             \
+                }                                                              \
             }                                                                  \
             assert((da)->items != null);                                       \
         }                                                                      \
@@ -443,6 +446,7 @@ bn_arrayPrototype(String);
 #define bn_daFree(da, allocator)                                               \
     do {                                                                       \
         bn_allocatorFree((allocator), (da)->items);                            \
+        (da)->items = null;                                                    \
         (da)->length = 0;                                                      \
         (da)->capacity = 0;                                                    \
     } while (0)
@@ -464,9 +468,7 @@ void bn_stringBuilderAppendf(
 );
 String bn_stringBuilderToString(BN_stringBuilder* builder);
 
-#ifndef BN_HASH_TABLE_INITIAL_CAPACITY
-#define BN_HASH_TABLE_INITIAL_CAPACITY 256
-#endif
+u32 bn_fvn32aHash(u8* data, usize length);
 
 typedef struct {
     String key;
@@ -479,10 +481,14 @@ typedef struct {
     usize capacity;
 } BN_HashTable;
 
+#ifndef BN_HASH_TABLE_INITIAL_CAPACITY
+#define BN_HASH_TABLE_INITIAL_CAPACITY 256
+#endif
+
 #define bn_htInit() {.items = null, .length = 0, .capacity = 0}
 
 void bn_hashTableReserve(
-    BN_HashTable* table, u64 expected_capacity, BN_Allocator* allocator
+    BN_HashTable* table, usize expected_capacity, BN_Allocator* allocator
 );
 void bn_hashTableFree(BN_HashTable* table, BN_Allocator* allocator);
 usize bn_hashTableLinearProbe(BN_HashTable* table, String key);
@@ -639,7 +645,7 @@ b8 bn_platformMemCommit(void* ptr, usize size) {
 }
 
 b8 bn_platformMemDecommit(void* ptr, usize size) {
-    b32 result = VirtualFree(ptr, size, size > 0 ? MEM_DECOMMIT : MEM_RELEASE);
+    b8 result = VirtualFree(ptr, size, size > 0 ? MEM_DECOMMIT : MEM_RELEASE);
 
     if (result <= 0) {
         bn_printLastWindowsError("Error bn_platformMemDecommit");
@@ -649,7 +655,8 @@ b8 bn_platformMemDecommit(void* ptr, usize size) {
 }
 
 b8 bn_platformMemRelease(void* ptr, usize size) {
-    b32 result = VirtualFree(ptr, size, size > 0 ? MEM_DECOMMIT : MEM_RELEASE);
+    (void)size;
+    b8 result = VirtualFree(ptr, 0, MEM_RELEASE);
 
     if (result <= 0) {
         bn_printLastWindowsError("Error bn_platformMemRelease");
@@ -664,8 +671,12 @@ usize bn_platformGetPageSize(void) {
     return (usize)sysconf(_SC_PAGESIZE);
 }
 
-void* bn_platformMemReserve(u64 size) {
-    void* out = mmap(null, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+void* bn_platformMemReserve(usize size) {
+    int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#if defined(MAP_NORESERVE)
+    flags |= MAP_NORESERVE;
+#endif
+    void* out = mmap(null, size, PROT_NONE, flags, -1, 0);
     if (out == MAP_FAILED) {
         return null;
     }
@@ -725,8 +736,8 @@ bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type) {
 
 void bn_destroyArena(BN_Arena* arena) {
 #if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
-    bool ok = bn_platformMemRelease(arena, arena->reserve_size);
-    assert(ok == true);
+    b8 released = bn_platformMemRelease(arena, arena->reserve_size);
+    assert(released == true);
 #else
     free(arena);
 #endif
@@ -737,9 +748,14 @@ void* bn_arenaPush(BN_Arena** arena, usize size, b8 non_zero) {
     usize new_pos = pos_aligned + size;
 
     // Grow arena if needed
-    if (new_pos > (*arena)->reserve_size &&
-        (*arena)->type == BN_ArenaType_Growing) {
+    if (new_pos > (*arena)->reserve_size) {
+        if ((*arena)->type != BN_ArenaType_Growing) {
+            return null;
+        }
         *arena = bn_arenaRealloc(*arena, new_pos);
+        if (new_pos > (*arena)->reserve_size) {
+            return null;
+        }
     }
 
     if (new_pos > (*arena)->commit_pos) {
@@ -787,18 +803,12 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     BN_Arena* new_arena = (BN_Arena*)bn_platformMemReserve(new_reserve_size);
     assert(new_arena != null);
 
-    usize bytes_to_commit = commit_pos;
-    if (bytes_to_commit < sizeof(BN_Arena)) {
-        bytes_to_commit = sizeof(BN_Arena);
-    }
-    bytes_to_commit = bn_alignPow2(bytes_to_commit, page_size);
-
-    if (!bn_platformMemCommit(new_arena, arena->commit_pos)) {
+    if (!bn_platformMemCommit(new_arena, commit_pos)) {
         bn_platformMemRelease(new_arena, new_reserve_size);
-        return null;
+        return arena;
     }
     // Copy existing data and commit the current committed size
-    memcpy(new_arena, arena, arena->commit_pos);
+    memcpy(new_arena, arena, commit_pos);
 
     new_arena->reserve_size = new_reserve_size;
     new_arena->commit_size = commit_size;
@@ -810,6 +820,9 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     new_reserve_size = bn_alignPow2(new_reserve_size, BN_ALLOCATOR_MIN_SIZE);
 
     BN_Arena* new_arena = (BN_Arena*)realloc(arena, new_reserve_size);
+    if (new_arena == null) {
+        return arena;
+    }
 
     new_arena->reserve_size = new_reserve_size;
     new_arena->commit_size = commit_size;
@@ -842,18 +855,25 @@ void bn_endTempArena(BN_TempArena temp) {
 }
 
 void* bn_heapAllocatorPush(usize size, b8 non_zero) {
+    usize block_size = size + sizeof(usize);
 #if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
     usize page_size = bn_platformGetPageSize();
-    size = bn_alignPow2(size, page_size);
-    void* data = bn_platformMemReserve(size);
+    block_size = bn_alignPow2(block_size, page_size);
+    u8* base = (u8*)bn_platformMemReserve(block_size);
+    assert(base != null);
 
-    if (!bn_platformMemCommit(data, size)) {
+    if (!bn_platformMemCommit(base, block_size)) {
+        bn_platformMemRelease(base, block_size);
         return null;
     }
 #else
-    size = bn_alignPow2(size, BN_ALLOCATOR_MIN_SIZE);
-    void* data = malloc(size);
+    block_size = bn_alignPow2(block_size, BN_ALLOCATOR_MIN_SIZE);
+    u8* base = (u8*)malloc(block_size);
+    assert(base != null);
 #endif
+
+    *(usize*)base = block_size;
+    u8* data = base + sizeof(usize);
 
     if (!non_zero) {
         memset(data, 0, size);
@@ -863,12 +883,18 @@ void* bn_heapAllocatorPush(usize size, b8 non_zero) {
 }
 
 void bn_heapAllocatorFree(void* data, usize size) {
-#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
-    bn_platformMemRelease(data, size);
-#else
     (void)size;
-    free(data);
-    data = null;
+    if (data == null) {
+        return;
+    }
+
+    u8* base = (u8*)data - sizeof(usize);
+    usize block_size = *(usize*)base;
+
+#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
+    bn_platformMemRelease(base, block_size);
+#else
+    free(base);
 #endif
 }
 
@@ -943,10 +969,13 @@ void* bn_allocatorPush(BN_AllocatorParams params, BN_Allocator* alloc) {
             (BN_Arena**)&alloc->data, params.size, params.non_zero
         );
     }
-    case BN_AllocatorType_TempAllocator:
-        return bn_arenaPush(
+    case BN_AllocatorType_TempAllocator: {
+        void* mem = bn_arenaPush(
             (BN_Arena**)&alloc->_temp.arena, params.size, params.non_zero
         );
+        alloc->data = alloc->_temp.arena;
+        return mem;
+    }
     case BN_AllocatorType_HeapAllocator:
     default:
         return bn_heapAllocatorPush(params.size, params.non_zero);
@@ -1013,10 +1042,10 @@ String bn_stringBuilderToString(BN_stringBuilder* builder) {
     };
 }
 
-static inline u32 bn_fvn32aHash(u8* data, u32 length) {
+u32 bn_fvn32aHash(u8* data, usize length) {
     u32 h = 0x811c9dc5;
 
-    for (u32 i = 0; i < length; i++) {
+    for (usize i = 0; i < length; i++) {
         h = (h ^ (u32)data[i]) * 0x01000193;
     }
 
@@ -1024,70 +1053,71 @@ static inline u32 bn_fvn32aHash(u8* data, u32 length) {
 }
 
 void bn_hashTableReserve(
-    BN_HashTable* table, u64 expected_capacity, BN_Allocator* allocator
+    BN_HashTable* table, usize expected_capacity, BN_Allocator* allocator
 ) {
     if (expected_capacity > table->capacity) {
-        if (table->capacity == 0) {
-            table->capacity = BN_HASH_TABLE_INITIAL_CAPACITY;
-            table->items = (BN_HashTableEntry*)bn_allocatorPush(
-                (BN_AllocatorParams){
-                    table->capacity * sizeof(*table->items), false
-                },
-                allocator
-            );
-        } else {
-            while (expected_capacity > table->capacity) {
-                table->capacity *= 2;
-            }
-            BN_HashTableEntry* new_entries =
-                (BN_HashTableEntry*)bn_allocatorPush(
-                    (BN_AllocatorParams){
-                        table->capacity * sizeof(*table->items), false
-                    },
-                    allocator
-                );
+        usize old_capacity = table->capacity;
+        BN_HashTableEntry* old_items = table->items;
 
-            for (u32 i = 0; i < table->capacity; i++) {
-                if (table->items[i].key.ptr != null) {
-                    new_entries[i] = table->items[i];
-                }
-            }
-
-            bn_allocatorFree(allocator, table->items);
-            table->items = new_entries;
+        usize new_capacity =
+            (old_capacity == 0) ? BN_HASH_TABLE_INITIAL_CAPACITY : old_capacity;
+        while (expected_capacity > new_capacity) {
+            new_capacity *= 2;
         }
+        table->capacity = new_capacity;
+
+        table->items = (BN_HashTableEntry*)bn_allocatorPush(
+            (BN_AllocatorParams){
+                table->capacity * sizeof(*table->items), false
+            },
+            allocator
+        );
         assert(table->items != null);
+
+        for (usize i = 0; i < old_capacity; i++) {
+            if (old_items[i].key.ptr != null) {
+                usize idx = bn_hashTableLinearProbe(table, old_items[i].key);
+                table->items[idx] = old_items[i];
+            }
+        }
+
+        if (old_items != null) {
+            bn_allocatorFree(allocator, old_items);
+        }
     }
 }
 
 void bn_hashTableFree(BN_HashTable* table, BN_Allocator* allocator) {
     bn_allocatorFree(allocator, table->items);
+    table->items = null;
     table->length = 0;
     table->capacity = 0;
 }
 
 usize bn_hashTableLinearProbe(BN_HashTable* table, String key) {
+    assert(table->items != null && table->capacity != 0);
+
     usize hash = bn_fvn32aHash((u8*)key.ptr, key.length);
-    usize idx = (u32)(hash & (u32)(table->capacity - 1));
+    usize mask = table->capacity - 1;
+    usize idx = hash & mask;
 
     while (table->items[idx].key.ptr != null) {
-        if (strcmp(key.ptr, table->items[idx].key.ptr) == 0) {
-            // Found key
+        String* existing = &table->items[idx].key;
+        if (existing->length == key.length &&
+            memcmp(existing->ptr, key.ptr, key.length) == 0) {
             return idx;
         }
-        // Key wasn't in this slot, move to next (linear probing).
-        idx++;
-        if (idx >= table->capacity) {
-            // At end of entries array, wrap around.
-            idx = 0;
-        }
+        idx = (idx + 1) & mask;
     }
     return idx;
 }
 
 void* bn_hashTableGet(BN_HashTable* table, String key) {
-    u32 idx = bn_hashTableLinearProbe(table, key);
+    if (table->items == null || table->length == 0) {
+        return null;
+    }
 
+    usize idx = bn_hashTableLinearProbe(table, key);
     return table->items[idx].value;
 }
 
@@ -1102,9 +1132,9 @@ void bn_hashTableAppend(
 
     if (table->items[idx].key.ptr == null) {
         table->items[idx].key = key;
+        table->length++;
     }
     table->items[idx].value = value;
-    table->length++;
 }
 
 #endif
