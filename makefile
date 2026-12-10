@@ -1,7 +1,7 @@
 config ?= debug
 
 CC := clang
-CFLAGS := -Wall -Wextra -lm -std=c23
+CFLAGS := -Wall -Wextra -lm -std=c11
 # DEBUG_FLAGS := -DDEBUG -g -fsanitize=address
 DEBUG_FLAGS := -DDEBUG -g
 RELEASE_FLAGS := -DNDEBUG -O3

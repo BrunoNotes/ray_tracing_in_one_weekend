@@ -1,5 +1,5 @@
 #define BN_IMPLEMENTATION
-#include "bn.h"
+#include "bn_math.h"
 
 #include "utils.h"
 #include "interval.h"

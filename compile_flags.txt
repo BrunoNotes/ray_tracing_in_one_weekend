@@ -1,2 +1,3 @@
 -DDebug
 -DBN_IMPLEMENTATION
+-std=c11
