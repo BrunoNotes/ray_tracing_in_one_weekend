@@ -16,11 +16,17 @@ References:
 // clang-format off
 
 #if defined(_WIN32) || defined(_WIN64)
-    #define BN_PLATFORM_WINDOWS
+    #if !defined(BN_PLATFORM_WINDOWS)
+        #define BN_PLATFORM_WINDOWS
+    #endif
 #elif defined(__APPLE__) && defined(__MACH__)
-    #define BN_PLATFORM_OSX
+    #if !defined(BN_PLATFORM_OSX)
+        #define BN_PLATFORM_OSX
+    #endif
 #elif defined(__linux__)
-    #define BN_PLATFORM_LINUX
+    #if !defined(BN_PLATFORM_LINUX)
+        #define BN_PLATFORM_LINUX
+    #endif
 #else
     #error "BN: Platform not suported"
 #endif
@@ -32,10 +38,12 @@ References:
     #endif
 #endif
 
-#if defined(DEBUG)
-    #define BN_DEBUG true
-#else
-    #define BN_DEBUG false
+#if !defined(BN_DEBUG)
+    #if defined(DEBUG)
+        #define BN_DEBUG true
+    #else
+        #define BN_DEBUG false
+    #endif
 #endif
 
 // clang-format on
@@ -51,7 +59,7 @@ extern "C" {
     #endif
 #endif
 
-#ifndef thread_local
+#if !defined(thread_local)
     #if !defined(__cplusplus)
         #define thread_local _Thread_local
     #endif
@@ -60,7 +68,7 @@ extern "C" {
 #include <stdio.h>
 
 #if defined(__GNUC__)
-    #ifndef _VA_LIST_DEFINED
+    #if !defined(_VA_LIST_DEFINED)
         typedef __gnuc_va_list va_list;
         #define _VA_LIST_DEFINED
     #endif
@@ -68,7 +76,7 @@ extern "C" {
     #include <stdarg.h>
 #endif
 
-#ifndef va_arg
+#if !defined(va_arg)
     #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
         /* C23 uses a special builtin. */
         #define va_start(...) __builtin_c23_va_start(__VA_ARGS__)
@@ -76,15 +84,20 @@ extern "C" {
         /* Versions before C23 do require the second parameter. */
         #define va_start(ap, param) __builtin_va_start(ap, param)
     #endif
+
     #define va_end(ap) __builtin_va_end(ap)
     #define va_arg(ap, T) __builtin_va_arg(ap, T)
 #endif
 
 #if _MSC_VER
     #include <intrin.h>
-    #define debugBreak() __debugbreak()
+    #if !defined(debugBreak)
+        #define debugBreak() __debugbreak()
+    #endif
 #else
-    #define debugBreak() __builtin_trap()
+    #if !defined(debugBreak)
+        #define debugBreak() __builtin_trap()
+    #endif
 #endif
 // clang-format on
 
@@ -99,14 +112,18 @@ extern "C" {
 #if defined(BN_PLATFORM_WINDOWS)
     #include <windows.h>
     #include <io.h>
-
-    #define BN_IS_TERMINAL(stream) _isatty(_fileno(stream))
 #else
     #include <sys/mman.h>
     #include <sys/stat.h>
     #include <unistd.h>
+#endif
 
-    #define BN_IS_TERMINAL(stream) isatty(fileno(stream))
+#if !defined(BN_IS_TERMINAL)
+    #if defined(BN_PLATFORM_WINDOWS)
+        #define BN_IS_TERMINAL(stream) _isatty(_fileno(stream))
+    #else
+        #define BN_IS_TERMINAL(stream) isatty(fileno(stream))
+    #endif
 #endif
 
 // clang-format on
@@ -149,34 +166,74 @@ static_assert(sizeof(f64) == 8, "");
 typedef size_t usize;
 typedef ptrdiff_t isize;
 
-#define u8_Min 0u
-#define u8_Max 0xffu
-#define i8_Min (-0x7f - 1)
-#define i8_Max 0x7f
-
-#define u16_Min 0u
-#define u16_Max 0xffffu
-#define i16_Min (-0x7fff - 1)
-#define i16_Max 0x7fff
-
-#define u32_Min 0u
-#define u32_Max 0xffffffffu
-#define i32_Min (-0x7fffffff - 1)
-#define i32_Max 0x7fffffff
-
-#define u64_Min 0ull
-#define u64_Max 0xffffffffffffffffull
-#define i64_Min (-0x7fffffffffffffffll - 1)
-#define i64_Max 0x7fffffffffffffffll
-
-#define f32_Min 1.17549435e-38f
-#define f32_Max 3.40282347e+38f
-
-#define f64_Min 2.2250738585072014e-308
-#define f64_Max 1.7976931348623157e+308
-
 // clang-format off
-#ifndef null
+#if !defined(u8_Min)
+    #define u8_Min 0u
+#endif
+#if !defined(u8_Max)
+    #define u8_Max 0xffu
+#endif
+#if !defined(i8_Min)
+    #define i8_Min (-0x7f - 1)
+#endif
+#if !defined(i8_Max)
+    #define i8_Max 0x7f
+#endif
+
+#if !defined(u16_Min)
+    #define u16_Min 0u
+#endif
+#if !defined(u16_Max)
+    #define u16_Max 0xffffu
+#endif
+#if !defined(i16_Min)
+    #define i16_Min (-0x7fff - 1)
+#endif
+#if !defined(i16_Max)
+    #define i16_Max 0x7fff
+#endif
+
+#if !defined(u32_Min)
+    #define u32_Min 0u
+#endif
+#if !defined(u32_Max)
+    #define u32_Max 0xffffffffu
+#endif
+#if !defined(i32_Min)
+    #define i32_Min (-0x7fffffff - 1)
+#endif
+#if !defined(i32_Max)
+    #define i32_Max 0x7fffffff
+#endif
+
+#if !defined(u64_Min)
+    #define u64_Min 0ull
+#endif
+#if !defined(u64_Max)
+    #define u64_Max 0xffffffffffffffffull
+#endif
+#if !defined(i64_Min)
+    #define i64_Min (-0x7fffffffffffffffll - 1)
+#endif
+#if !defined(i64_Max)
+    #define i64_Max 0x7fffffffffffffffll
+#endif
+
+#if !defined(f32_Min)
+    #define f32_Min 1.17549435e-38f
+#endif
+#if !defined(f32_Max)
+    #define f32_Max 3.40282347e+38f
+#endif
+
+#if !defined(f64_Min)
+    #define f64_Min 2.2250738585072014e-308
+#endif
+#if !defined(f64_Max)
+    #define f64_Max 1.7976931348623157e+308
+#endif
+
+#if !defined(null)
     #if defined(__cplusplus)
         #if __cplusplus >= 201103L
             #define null nullptr
@@ -191,49 +248,86 @@ typedef ptrdiff_t isize;
         #endif
     #endif
 #endif
-// clang-format on
 
-#define bn_arrayLen(a) (sizeof(a) / sizeof(a[0]))
+#if !defined(bn_arrayLen)
+    #define bn_arrayLen(a) (sizeof(a) / sizeof(a[0]))
+#endif
+
+// clang-format on
 
 typedef struct {
     char* ptr;
     usize length;
 } String;
 
-#define stringLit(s)                                                           \
-    (String){(char*)(s), sizeof((s)) - 1} // makes a string from char*
-#define stringFmt(s)                                                           \
-    (s).length, (s).ptr // to be used with "%.*s" in printf for example
-
-#define byte 1
-#define kiloByte (usize)(1024 * byte)
-#define megaByte (usize)(1024 * kiloByte)
-#define gigaByte (usize)(1024 * megaByte)
-#define teraByte (usize)(1024 * gigaByte)
-#define petaByte (usize)(1024 * teraByte)
-#define exaByte (usize)(1024 * petaByte)
-
-#define kib(n) ((usize)(n) * kiloByte)
-#define mib(n) ((usize)(n) * megaByte)
-#define gib(n) ((usize)(n) * gigaByte)
-
 // clang-format off
+#if !defined(stringLit)
+    #define stringLit(s) (String){(char*)(s), sizeof((s)) - 1} // makes a string from char*
+#endif
+#if !defined(stringFmt)
+    #define stringFmt(s) (s).length, (s).ptr // to be used with "%.*s" in printf for example
+#endif
+
+#if !defined(byte)
+    #define byte 1
+#endif
+#if !defined(kiloByte)
+    #define kiloByte (usize)(1024 * byte)
+#endif
+#if !defined(megaByte)
+    #define megaByte (usize)(1024 * kiloByte)
+#endif
+#if !defined(gigaByte)
+    #define gigaByte (usize)(1024 * megaByte)
+#endif
+#if !defined(teraByte)
+    #define teraByte (usize)(1024 * gigaByte)
+#endif
+#if !defined(petaByte)
+    #define petaByte (usize)(1024 * teraByte)
+#endif
+#if !defined(exaByte)
+    #define exaByte (usize)(1024 * petaByte)
+#endif
+
+#if !defined(kib)
+    #define kib(n) ((usize)(n) * kiloByte)
+#endif
+#if !defined(mib)
+    #define mib(n) ((usize)(n) * megaByte)
+#endif
+#if !defined(gib)
+    #define gib(n) ((usize)(n) * gigaByte)
+#endif
+
 // for alignment
 #ifndef BN_ALLOCATOR_MIN_SIZE
     #define BN_ALLOCATOR_MIN_SIZE kib(4)
 #endif
+
+#if !defined(bn_min)
+    #define bn_min(a, b) (((a) < (b)) ? (a) : (b))
+#endif
+#if !defined(bn_max)
+    #define bn_max(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+#if !defined(bn_abs)
+    #define bn_abs(x) ((x) < 0 ? -(x) : (x))
+#endif
+#if !defined(bn_clamp)
+    #define bn_clamp(x, lower, upper) bn_min(bn_max((x), (lower)), (upper))
+#endif
+
+#if !defined(bn_alignPow2)
+    #define bn_alignPow2(x, b) (((x) + (b) - 1) & (~((b) - 1)))
+#endif
+
+#if !defined(bn_defer)
+    #define bn_defer(begin, end)                                               \
+        for (i8 _bn_defer_latch = (begin, 0); _bn_defer_latch < 1;             \
+             _bn_defer_latch = 1, end)
+#endif
 // clang-format on
-
-#define bn_min(a, b) (((a) < (b)) ? (a) : (b))
-#define bn_max(a, b) (((a) > (b)) ? (a) : (b))
-#define bn_abs(x) ((x) < 0 ? -(x) : (x))
-#define bn_clamp(x, lower, upper) bn_min(bn_max((x), (lower)), (upper))
-
-#define bn_alignPow2(x, b) (((x) + (b) - 1) & (~((b) - 1)))
-
-#define bn_defer(begin, end)                                                   \
-    for (i8 _bn_defer_latch = (begin, 0); _bn_defer_latch < 1;                 \
-         _bn_defer_latch = 1, end)
 
 typedef enum {
     BN_LogLevel_Debug = 0,
@@ -254,16 +348,38 @@ typedef void(BN_LogHandler)(BN_LogOpts opts, const char* fmt, va_list args);
 
 void bn_log(BN_LogLevel level, const char* fmt, ...);
 
-#define bn_logInfo(message) bn_log(BN_LogLevel_Info, message)
-#define bn_logInfof(...) bn_log(BN_LogLevel_Info, __VA_ARGS__)
-#define bn_logWarn(message) bn_log(BN_LogLevel_Warning, message)
-#define bn_logWarnf(...) bn_log(BN_LogLevel_Warning, __VA_ARGS__)
-#define bn_logError(message) bn_log(BN_LogLevel_Error, message)
-#define bn_logErrorf(...) bn_log(BN_LogLevel_Error, __VA_ARGS__)
-#define bn_logPanic(message) bn_log(BN_LogLevel_Panic, message)
-#define bn_logPanicf(...) bn_log(BN_LogLevel_Panic, __VA_ARGS__)
-#define bn_logDebug(message) bn_log(BN_LogLevel_Debug, message)
-#define bn_logDebugf(...) bn_log(BN_LogLevel_Debug, __VA_ARGS__)
+// clang-format off
+#if !defined(bn_logInfo)
+    #define bn_logInfo(message) bn_log(BN_LogLevel_Info, message)
+#endif
+#if !defined(bn_logInfof)
+    #define bn_logInfof(...) bn_log(BN_LogLevel_Info, __VA_ARGS__)
+#endif
+#if !defined(bn_logWarn)
+    #define bn_logWarn(message) bn_log(BN_LogLevel_Warning, message)
+#endif
+#if !defined(bn_logWarnf)
+    #define bn_logWarnf(...) bn_log(BN_LogLevel_Warning, __VA_ARGS__)
+#endif
+#if !defined(bn_logError)
+    #define bn_logError(message) bn_log(BN_LogLevel_Error, message)
+#endif
+#if !defined(bn_logErrorf)
+    #define bn_logErrorf(...) bn_log(BN_LogLevel_Error, __VA_ARGS__)
+#endif
+#if !defined(bn_logPanic)
+    #define bn_logPanic(message) bn_log(BN_LogLevel_Panic, message)
+#endif
+#if !defined(bn_logPanicf)
+    #define bn_logPanicf(...) bn_log(BN_LogLevel_Panic, __VA_ARGS__)
+#endif
+#if !defined(bn_logDebug)
+    #define bn_logDebug(message) bn_log(BN_LogLevel_Debug, message)
+#endif
+#if !defined(bn_logDebugf)
+    #define bn_logDebugf(...) bn_log(BN_LogLevel_Debug, __VA_ARGS__)
+#endif
+// clang-format on
 
 static BN_LogLevel bn_default_log_level =
     BN_DEBUG ? BN_LogLevel_Debug : BN_LogLevel_Info;
@@ -285,11 +401,18 @@ typedef struct {
     usize commit_size;
     usize pos;
     usize commit_pos;
+    usize max_used_pos;
     BN_ArenaType type;
 } BN_Arena;
 
-#define BN_ARENA_BASE_POS (sizeof(BN_Arena))
-#define BN_ARENA_ALIGN (sizeof(void*))
+// clang-format off
+#if !defined(BN_ARENA_BASE_POS)
+    #define BN_ARENA_BASE_POS (sizeof(BN_Arena))
+#endif
+#if !defined(BN_ARENA_ALIGN)
+    #define BN_ARENA_ALIGN (sizeof(void*))
+#endif
+// clang-format on
 
 BN_Arena*
 bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type);
@@ -343,16 +466,28 @@ void* bn_allocatorPush(BN_AllocatorParams params, BN_Allocator* alloc);
 void bn_allocatorFree(BN_Allocator* alloc, void* data);
 void bn_allocatorFreeAll(BN_Allocator* alloc);
 
-#define bn_allocPushStruct(alloc, T)                                           \
-    (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), false}, (alloc))
-#define bn_allocPushStructNZ(alloc, T)                                         \
-    (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), true}, (alloc))
-#define bnAllocPushArray(alloc, T, len)                                        \
-    (T*)bn_allocatorPush(                                                      \
-        (BN_AllocatorParams){sizeof(T) * (len), false}, (alloc)                \
-    )
-#define bnAllocPushArrayNZ(alloc, T, len)                                      \
-    (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T) * (len), true}, (alloc))
+// clang-format off
+#if !defined(bn_allocPushStruct)
+    #define bn_allocPushStruct(alloc, T)                                       \
+        (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), false}, (alloc))
+#endif
+#if !defined(bn_allocPushStructNZ)
+    #define bn_allocPushStructNZ(alloc, T)                                     \
+        (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), true}, (alloc))
+#endif
+#if !defined(bnAllocPushArray)
+    #define bnAllocPushArray(alloc, T, len)                                    \
+        (T*)bn_allocatorPush(                                                  \
+            (BN_AllocatorParams){sizeof(T) * (len), false}, (alloc)            \
+        )
+#endif
+#if !defined(bnAllocPushArrayNZ)
+    #define bnAllocPushArrayNZ(alloc, T, len)                                  \
+        (T*)bn_allocatorPush(                                                  \
+                (BN_AllocatorParams){sizeof(T) * (len), true}, (alloc)         \
+        )
+#endif
+// clang-format on
 
 // generic array
 typedef struct {
@@ -361,12 +496,16 @@ typedef struct {
     usize capacity;
 } BN_array;
 
-#define bn_arrayPrototype(T)                                                   \
-    typedef struct {                                                           \
-        T* items;                                                              \
-        usize length;                                                          \
-        usize capacity;                                                        \
-    } BN_array##T
+// clang-format off
+#if !defined(bn_arrayPrototype)
+    #define bn_arrayPrototype(T)                                               \
+        typedef struct {                                                       \
+            T* items;                                                          \
+            usize length;                                                      \
+            usize capacity;                                                    \
+        } BN_array##T
+#endif
+// clang-format on
 
 bn_arrayPrototype(i8);
 bn_arrayPrototype(i16);
@@ -383,12 +522,17 @@ bn_arrayPrototype(f32);
 bn_arrayPrototype(f64);
 bn_arrayPrototype(String);
 
+// clang-format off
 #ifndef BN_DYNAMIC_ARRAY_INITIAL_CAPACITY
-#define BN_DYNAMIC_ARRAY_INITIAL_CAPACITY 256
+    #define BN_DYNAMIC_ARRAY_INITIAL_CAPACITY 256
 #endif
 
-#define bn_daInit() {.items = null, .length = 0, .capacity = 0}
+#if !defined(bn_daInit)
+    #define bn_daInit() {.items = null, .length = 0, .capacity = 0}
+#endif
+// clang-format on
 
+#if !defined(bn_daReserve)
 #define bn_daReserve(da, expected_capacity, allocator)                         \
     do {                                                                       \
         if ((expected_capacity) > (da)->capacity) {                            \
@@ -415,7 +559,7 @@ bn_arrayPrototype(String);
                 if (new_entries != null) {                                     \
                     memcpy(                                                    \
                         new_entries, (da)->items,                              \
-                        old_capacity * sizeof(*(da)->items)                    \
+                        (da)->length * sizeof(*(da)->items)                    \
                     );                                                         \
                     bn_allocatorFree((allocator), (da)->items);                \
                     (da)->items = (__typeof__((da)->items))new_entries;        \
@@ -426,13 +570,17 @@ bn_arrayPrototype(String);
             assert((da)->items != null);                                       \
         }                                                                      \
     } while (0)
+#endif
 
+#if !defined(bn_daAppend)
 #define bn_daAppend(da, item, allocator)                                       \
     do {                                                                       \
         bn_daReserve((da), (da)->length + 1, (allocator));                     \
         (da)->items[(da)->length++] = (item);                                  \
     } while (0)
+#endif
 
+#if !defined(bn_daAppendMany)
 #define bn_daAppendMany(da, new_items, new_items_count, allocator)             \
     do {                                                                       \
         bn_daReserve((da), (da)->length + (new_items_count), (allocator));     \
@@ -442,7 +590,9 @@ bn_arrayPrototype(String);
         );                                                                     \
         (da)->length += (new_items_count);                                     \
     } while (0)
+#endif
 
+#if !defined(bn_daFree)
 #define bn_daFree(da, allocator)                                               \
     do {                                                                       \
         bn_allocatorFree((allocator), (da)->items);                            \
@@ -450,12 +600,15 @@ bn_arrayPrototype(String);
         (da)->length = 0;                                                      \
         (da)->capacity = 0;                                                    \
     } while (0)
+#endif
 
+#if !defined(bn_daResize)
 #define bn_daResize(da, new_size, allocator)                                   \
     do {                                                                       \
         bn_daReserve((da), new_size, (allocator));                             \
         (da)->length = (new_size);                                             \
     } while (0)
+#endif
 
 typedef struct {
     char* items;
@@ -472,6 +625,7 @@ u32 bn_fvn32aHash(u8* data, usize length);
 
 typedef struct {
     String key;
+    u64 hash;
     void* value;
 } BN_HashTableEntry;
 
@@ -481,11 +635,15 @@ typedef struct {
     usize capacity;
 } BN_HashTable;
 
+// clang-format off
 #ifndef BN_HASH_TABLE_INITIAL_CAPACITY
-#define BN_HASH_TABLE_INITIAL_CAPACITY 256
+    #define BN_HASH_TABLE_INITIAL_CAPACITY 256
 #endif
 
-#define bn_htInit() {.items = null, .length = 0, .capacity = 0}
+#if !defined(bn_htInit)
+    #define bn_htInit() {.items = null, .length = 0, .capacity = 0}
+#endif
+// clang-format on
 
 void bn_hashTableReserve(
     BN_HashTable* table, usize expected_capacity, BN_Allocator* allocator
@@ -497,10 +655,16 @@ void bn_hashTableAppend(
     BN_HashTable* table, String key, void* value, BN_Allocator* allocator
 );
 
-#define bn_htAppend(ht, key, value, allocator)                                 \
-    bn_hashTableAppend(ht, stringLit(key), (void*)value, (allocator))
+// clang-format off
+#if !defined(bn_htAppend)
+    #define bn_htAppend(ht, key, value, allocator)                             \
+        bn_hashTableAppend(ht, stringLit(key), (void*)value, (allocator))
+#endif
 
-#define bn_htGet(ht, key) bn_hashTableGet(ht, stringLit(key))
+#if !defined(bn_htGet)
+    #define bn_htGet(ht, key) bn_hashTableGet(ht, stringLit(key))
+#endif
+// clang-format on
 
 // ----------------------------------------------------------------------------
 // init BN_IMPLEMENTATION
@@ -508,61 +672,67 @@ void bn_hashTableAppend(
 
 #if defined(BN_IMPLEMENTATION)
 
-#define BN_ANSI_ESC "\e"
+// clang-format off
+#if !defined(BN_ANSI_ESC)
+    #define BN_ANSI_ESC "\e"
+#endif
 // #define BN_ANSI_ESC "\x1b"
-#define BN_ANSI_CSI BN_ANSI_ESC "["
-#define BN_ANSI_OSC BN_ANSI_ESC "]"
-#define BN_ANSI_SGR "m"
+#if !defined(BN_ANSI_CSI)
+    #define BN_ANSI_CSI BN_ANSI_ESC "["
+#endif
+#if !defined(BN_ANSI_OSC)
+    #define BN_ANSI_OSC BN_ANSI_ESC "]"
+#endif
+#if !defined(BN_ANSI_SGR)
+    #define BN_ANSI_SGR "m"
+#endif
 
-#define BN_ANSI_RESET BN_ANSI_CSI "0" BN_ANSI_SGR
-#define BN_ANSI_DARK_GREY BN_ANSI_CSI "90" BN_ANSI_SGR
-#define BN_ANSI_YELLOW BN_ANSI_CSI "33" BN_ANSI_SGR
-#define BN_ANSI_RED BN_ANSI_CSI "31" BN_ANSI_SGR
-#define BN_ANSI_PURPLE BN_ANSI_CSI "35" BN_ANSI_SGR
+#if !defined(BN_ANSI_RESET)
+    #define BN_ANSI_RESET BN_ANSI_CSI "0" BN_ANSI_SGR
+#endif
+#if !defined(BN_ANSI_DARK_GREY)
+    #define BN_ANSI_DARK_GREY BN_ANSI_CSI "90" BN_ANSI_SGR
+#endif
+#if !defined(BN_ANSI_YELLOW)
+    #define BN_ANSI_YELLOW BN_ANSI_CSI "33" BN_ANSI_SGR
+#endif
+#if !defined(BN_ANSI_RED)
+    #define BN_ANSI_RED BN_ANSI_CSI "31" BN_ANSI_SGR
+#endif
+#if !defined(BN_ANSI_PURPLE)
+    #define BN_ANSI_PURPLE BN_ANSI_CSI "35" BN_ANSI_SGR
+#endif
+// clang-format on
+
+static b8 bn_isTerminalCached = -1;
+
+static b8 bn_logTerminalColors(void) {
+    if (bn_isTerminalCached < 0) {
+        bn_isTerminalCached = BN_IS_TERMINAL(stderr) ? 1 : 0;
+    }
+    return bn_isTerminalCached;
+}
 
 void bn_defaultLogHandler(BN_LogOpts opts, const char* fmt, va_list args) {
     if (opts.level < bn_default_log_level)
         return;
 
-    switch (opts.level) {
-    case BN_LogLevel_Debug:
-        if (opts.terminal_colors)
-            fprintf(stderr, BN_ANSI_DARK_GREY);
-
-        fprintf(stderr, "[DEBUG]");
-        break;
-    case BN_LogLevel_Info:
-        if (opts.terminal_colors)
-            fprintf(stderr, BN_ANSI_RESET);
-
-        fprintf(stderr, "[INFO ]");
-        break;
-    case BN_LogLevel_Warning:
-        if (opts.terminal_colors)
-            fprintf(stderr, BN_ANSI_YELLOW);
-
-        fprintf(stderr, "[WARN ]");
-        break;
-    case BN_LogLevel_Error:
-        if (opts.terminal_colors)
-            fprintf(stderr, BN_ANSI_RED);
-
-        fprintf(stderr, "[ERROR]");
-        break;
-    case BN_LogLevel_Panic:
-        if (opts.terminal_colors)
-            fprintf(stderr, BN_ANSI_PURPLE);
-
-        fprintf(stderr, "[PANIC]");
-        break;
-    default:
+    if (opts.level > BN_LogLevel_Panic)
         return;
-    }
 
-    if (opts.terminal_colors)
-        fprintf(stderr, BN_ANSI_RESET);
+    static const char* const level_tags[] = {
+        "DEBUG", "INFO ", "WARN ", "ERROR", "PANIC",
+    };
+    static const char* const level_colors[] = {
+        BN_ANSI_DARK_GREY, BN_ANSI_RESET,  BN_ANSI_YELLOW,
+        BN_ANSI_RED,       BN_ANSI_PURPLE,
+    };
 
-    fprintf(stderr, " ");
+    fprintf(
+        stderr, "%s[%s]%s ",
+        opts.terminal_colors ? level_colors[opts.level] : "",
+        level_tags[opts.level], opts.terminal_colors ? BN_ANSI_RESET : ""
+    );
 
     vfprintf(stderr, fmt, args);
     fprintf(stderr, "\r\n");
@@ -580,7 +750,7 @@ void bn_log(BN_LogLevel level, const char* fmt, ...) {
         bn_logHandler(
             (BN_LogOpts){
                 .level = level,
-                .terminal_colors = (bool)BN_IS_TERMINAL(stderr),
+                .terminal_colors = bn_logTerminalColors(),
             },
             fmt, args
         );
@@ -588,7 +758,7 @@ void bn_log(BN_LogLevel level, const char* fmt, ...) {
         bn_defaultLogHandler(
             (BN_LogOpts){
                 .level = level,
-                .terminal_colors = (bool)BN_IS_TERMINAL(stderr),
+                .terminal_colors = bn_logTerminalColors(),
             },
             fmt, args
         );
@@ -729,6 +899,7 @@ bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type) {
     arena->commit_size = commit_size;
     arena->pos = BN_ARENA_BASE_POS;
     arena->commit_pos = commit_size;
+    arena->max_used_pos = BN_ARENA_BASE_POS;
     arena->type = type;
 
     return arena;
@@ -737,6 +908,7 @@ bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type) {
 void bn_destroyArena(BN_Arena* arena) {
 #if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
     b8 released = bn_platformMemRelease(arena, arena->reserve_size);
+    (void)released;
     assert(released == true);
 #else
     free(arena);
@@ -778,9 +950,19 @@ void* bn_arenaPush(BN_Arena** arena, usize size, b8 non_zero) {
 
     (*arena)->pos = new_pos;
 
+    usize prev_max_used_pos = (*arena)->max_used_pos;
+    if (new_pos > prev_max_used_pos) {
+        (*arena)->max_used_pos = new_pos;
+    }
+
     u8* out = (u8*)*arena + pos_aligned;
 
-    if (!non_zero) {
+    b8 new_allocation = false;
+#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
+    new_allocation = pos_aligned >= prev_max_used_pos;
+#endif
+
+    if (!non_zero && !new_allocation) {
         memset(out, 0, size);
     }
 
@@ -794,7 +976,6 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     }
     usize commit_size = arena->commit_size;
     usize pos = arena->pos;
-    usize commit_pos = arena->commit_pos;
 
 #if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
     usize page_size = bn_platformGetPageSize();
@@ -803,20 +984,29 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     BN_Arena* new_arena = (BN_Arena*)bn_platformMemReserve(new_reserve_size);
     assert(new_arena != null);
 
-    if (!bn_platformMemCommit(new_arena, commit_pos)) {
+    usize live_bytes = arena->max_used_pos;
+    if (live_bytes < pos) {
+        live_bytes = pos;
+    }
+    live_bytes = bn_alignPow2(live_bytes, page_size);
+
+    if (!bn_platformMemCommit(new_arena, live_bytes)) {
         bn_platformMemRelease(new_arena, new_reserve_size);
         return arena;
     }
-    // Copy existing data and commit the current committed size
-    memcpy(new_arena, arena, commit_pos);
+    // Copy the live data and everything ever written, re-commit the rest on
+    // demand
+    memcpy(new_arena, arena, live_bytes);
 
     new_arena->reserve_size = new_reserve_size;
     new_arena->commit_size = commit_size;
     new_arena->pos = pos;
-    new_arena->commit_pos = commit_pos;
+    new_arena->commit_pos = live_bytes;
+    new_arena->max_used_pos = arena->max_used_pos;
 
     bn_platformMemRelease(arena, arena->reserve_size);
 #else
+    usize commit_pos = arena->commit_pos;
     new_reserve_size = bn_alignPow2(new_reserve_size, BN_ALLOCATOR_MIN_SIZE);
 
     BN_Arena* new_arena = (BN_Arena*)realloc(arena, new_reserve_size);
@@ -828,6 +1018,7 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     new_arena->commit_size = commit_size;
     new_arena->pos = pos;
     new_arena->commit_pos = commit_pos;
+    new_arena->max_used_pos = arena->max_used_pos;
 #endif
 
     return new_arena;
@@ -875,7 +1066,12 @@ void* bn_heapAllocatorPush(usize size, b8 non_zero) {
     *(usize*)base = block_size;
     u8* data = base + sizeof(usize);
 
-    if (!non_zero) {
+    b8 needs_zero = !non_zero;
+#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
+    needs_zero = false;
+#endif
+
+    if (needs_zero) {
         memset(data, 0, size);
     }
 
@@ -1052,6 +1248,26 @@ u32 bn_fvn32aHash(u8* data, usize length) {
     return h;
 }
 
+static usize
+bn_hashTableProbeHashed(BN_HashTable* table, String key, u64 hash) {
+    assert(table->items != null && table->capacity != 0);
+
+    usize mask = table->capacity - 1;
+    usize idx = (usize)hash & mask;
+
+    while (table->items[idx].key.ptr != null) {
+        if (table->items[idx].hash == hash) {
+            String* existing = &table->items[idx].key;
+            if (existing->length == key.length &&
+                memcmp(existing->ptr, key.ptr, key.length) == 0) {
+                return idx;
+            }
+        }
+        idx = (idx + 1) & mask;
+    }
+    return idx;
+}
+
 void bn_hashTableReserve(
     BN_HashTable* table, usize expected_capacity, BN_Allocator* allocator
 ) {
@@ -1076,7 +1292,9 @@ void bn_hashTableReserve(
 
         for (usize i = 0; i < old_capacity; i++) {
             if (old_items[i].key.ptr != null) {
-                usize idx = bn_hashTableLinearProbe(table, old_items[i].key);
+                usize idx = bn_hashTableProbeHashed(
+                    table, old_items[i].key, old_items[i].hash
+                );
                 table->items[idx] = old_items[i];
             }
         }
@@ -1095,21 +1313,8 @@ void bn_hashTableFree(BN_HashTable* table, BN_Allocator* allocator) {
 }
 
 usize bn_hashTableLinearProbe(BN_HashTable* table, String key) {
-    assert(table->items != null && table->capacity != 0);
-
-    usize hash = bn_fvn32aHash((u8*)key.ptr, key.length);
-    usize mask = table->capacity - 1;
-    usize idx = hash & mask;
-
-    while (table->items[idx].key.ptr != null) {
-        String* existing = &table->items[idx].key;
-        if (existing->length == key.length &&
-            memcmp(existing->ptr, key.ptr, key.length) == 0) {
-            return idx;
-        }
-        idx = (idx + 1) & mask;
-    }
-    return idx;
+    u64 hash = bn_fvn32aHash((u8*)key.ptr, key.length);
+    return bn_hashTableProbeHashed(table, key, hash);
 }
 
 void* bn_hashTableGet(BN_HashTable* table, String key) {
@@ -1126,12 +1331,14 @@ void bn_hashTableAppend(
 ) {
     assert(value != null);
 
-    bn_hashTableReserve(table, table->length + 1, allocator);
+    bn_hashTableReserve(table, (table->length + 1) * 2, allocator);
 
-    usize idx = bn_hashTableLinearProbe(table, key);
+    u64 hash = bn_fvn32aHash((u8*)key.ptr, key.length);
+    usize idx = bn_hashTableProbeHashed(table, key, hash);
 
     if (table->items[idx].key.ptr == null) {
         table->items[idx].key = key;
+        table->items[idx].hash = hash;
         table->length++;
     }
     table->items[idx].value = value;
