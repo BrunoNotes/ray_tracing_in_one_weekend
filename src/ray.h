@@ -31,8 +31,6 @@ typedef struct {
     f32 radius;    // for sphere
 } HitRecord;
 
-bn_arrayPrototype(HitRecord);
-
 void hitRecordSetFaceNormal(
     HitRecord* hr, const Ray* r, const Vec3f32* outward_normal
 ) {
@@ -85,17 +83,14 @@ bool hitRecordHit(Ray* r, Interval ray_t, HitRecord* rec) {
 }
 
 bool hitRecordHitArray(
-    Ray* r,
-    Interval ray_t,
-    BN_arrayHitRecord* objects,
-    HitRecord* rec
+    Ray* r, Interval ray_t, bn_array(HitRecord) objects, HitRecord* rec
 ) {
     HitRecord temp_rec;
     bool hit_anything = false;
     f32 closest_so_far = ray_t.max;
 
-    for (u32 i = 0; i < objects->length; i++) {
-        temp_rec = objects->items[i];
+    for (usize i = 0; i < bn_arrayLength(objects); i++) {
+        temp_rec = objects[i];
         if (hitRecordHit(r, intervalInit(ray_t.min, closest_so_far), &temp_rec)) {
             hit_anything = true;
             closest_so_far = temp_rec.t;

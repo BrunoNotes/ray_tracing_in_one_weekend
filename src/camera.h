@@ -60,7 +60,7 @@ void cameraInit(Camera* camera) {
 }
 
 Color cameraRayColor(
-    Camera* camera, Ray* r, i32 depth, BN_arrayHitRecord* world
+    Camera* camera, Ray* r, i32 depth, bn_array(HitRecord) world
 ) {
     // If we've exceeded the ray bounce limit, no more light is gathered.
     if (depth <= 0)
@@ -117,7 +117,7 @@ Ray cameraGetRay(Camera* camera, i32 i, i32 j) {
     return (Ray){.origin = ray_origin, .direction = ray_direction};
 }
 
-void cameraRender(Camera* camera, BN_arrayHitRecord* world) {
+void cameraRender(Camera* camera, bn_array(HitRecord) world) {
     cameraInit(camera);
 
     // render

@@ -2,6 +2,7 @@
 Language:        Cpp
 AllowShortFunctionsOnASingleLine: None
 ColumnLimit: 80
+ReflowComments: false
 IndentWidth: 4
 UseTab: Never
 PointerAlignment: Left

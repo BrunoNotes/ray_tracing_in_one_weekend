@@ -318,8 +318,12 @@ typedef struct {
     #define bn_clamp(x, lower, upper) bn_min(bn_max((x), (lower)), (upper))
 #endif
 
+// clang-format off
 #if !defined(bn_alignPow2)
     #define bn_alignPow2(x, b) (((x) + (b) - 1) & (~((b) - 1)))
+#endif
+#if !defined(bn_isPow2)
+    #define bn_isPow2(x) ((x) != 0 && (((x) & ((x) - 1)) == 0))
 #endif
 
 #if !defined(bn_defer)
@@ -409,8 +413,8 @@ typedef struct {
 #if !defined(BN_ARENA_BASE_POS)
     #define BN_ARENA_BASE_POS (sizeof(BN_Arena))
 #endif
-#if !defined(BN_ARENA_ALIGN)
-    #define BN_ARENA_ALIGN (sizeof(void*))
+#if !defined(BN_ALLOCATOR_ALIGN)
+    #define BN_ALLOCATOR_ALIGN (sizeof(void*))
 #endif
 // clang-format on
 
@@ -418,7 +422,10 @@ BN_Arena*
 bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type);
 void bn_destroyArena(BN_Arena* arena);
 
-void* bn_arenaPush(BN_Arena** arena, usize size, b8 non_zero);
+void* bn_arenaPush(BN_Arena** arena, usize size, usize alignment, b8 non_zero);
+b8 bn_arenaTryExtend(
+    BN_Arena** arena, void* ptr, usize old_size, usize new_size
+);
 BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos);
 void bn_arenaPop(BN_Arena* arena, usize size);
 void bn_arenaPopTo(BN_Arena* arena, usize pos);
@@ -431,7 +438,7 @@ typedef struct {
 BN_TempArena bn_beginTempArena(BN_Arena* arena);
 void bn_endTempArena(BN_TempArena temp);
 
-void* bn_heapAllocatorPush(usize size, b8 non_zero);
+void* bn_heapAllocatorPush(usize size, usize alignment, b8 non_zero);
 void bn_heapAllocatorFree(void* data, usize size);
 
 typedef enum {
@@ -450,6 +457,7 @@ typedef struct {
 typedef struct {
     usize size;
     b8 non_zero;
+    usize alignment;
 } BN_AllocatorParams;
 
 typedef struct {
@@ -469,152 +477,204 @@ void bn_allocatorFreeAll(BN_Allocator* alloc);
 // clang-format off
 #if !defined(bn_allocPushStruct)
     #define bn_allocPushStruct(alloc, T)                                       \
-        (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), false}, (alloc))
+        (T*)bn_allocatorPush(                                                  \
+            (BN_AllocatorParams){.size = sizeof(T), .non_zero = false}, (alloc)\
+        )
 #endif
 #if !defined(bn_allocPushStructNZ)
     #define bn_allocPushStructNZ(alloc, T)                                     \
-        (T*)bn_allocatorPush((BN_AllocatorParams){sizeof(T), true}, (alloc))
+        (T*)bn_allocatorPush(                                                  \
+            (BN_AllocatorParams){.size = sizeof(T), .non_zero = true}, (alloc) \
+        )
 #endif
 #if !defined(bnAllocPushArray)
     #define bnAllocPushArray(alloc, T, len)                                    \
         (T*)bn_allocatorPush(                                                  \
-            (BN_AllocatorParams){sizeof(T) * (len), false}, (alloc)            \
+            (BN_AllocatorParams){                                              \
+                .size = sizeof(T) * (len), .non_zero = false                   \
+            },                                                                 \
+            (alloc)                                                            \
         )
 #endif
 #if !defined(bnAllocPushArrayNZ)
     #define bnAllocPushArrayNZ(alloc, T, len)                                  \
         (T*)bn_allocatorPush(                                                  \
-                (BN_AllocatorParams){sizeof(T) * (len), true}, (alloc)         \
+            (BN_AllocatorParams){                                              \
+                .size = sizeof(T) * (len), .non_zero = true                    \
+            },                                                                 \
+            (alloc)                                                            \
         )
 #endif
 // clang-format on
 
-// generic array
+// based on gb_array (gn.h)
 typedef struct {
-    void* items;
+    BN_Allocator* allocator;
     usize length;
     usize capacity;
-} BN_array;
+} BN_arrayHeader;
+
+void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 
 // clang-format off
-#if !defined(bn_arrayPrototype)
-    #define bn_arrayPrototype(T)                                               \
-        typedef struct {                                                       \
-            T* items;                                                          \
-            usize length;                                                      \
-            usize capacity;                                                    \
-        } BN_array##T
-#endif
-// clang-format on
-
-bn_arrayPrototype(i8);
-bn_arrayPrototype(i16);
-bn_arrayPrototype(i32);
-bn_arrayPrototype(i64);
-bn_arrayPrototype(u8);
-bn_arrayPrototype(u16);
-bn_arrayPrototype(u32);
-bn_arrayPrototype(u64);
-bn_arrayPrototype(b8);
-bn_arrayPrototype(b32);
-bn_arrayPrototype(b64);
-bn_arrayPrototype(f32);
-bn_arrayPrototype(f64);
-bn_arrayPrototype(String);
-
-// clang-format off
-#ifndef BN_DYNAMIC_ARRAY_INITIAL_CAPACITY
-    #define BN_DYNAMIC_ARRAY_INITIAL_CAPACITY 256
+#if !defined(bn_array)
+    #define bn_array(T) T*
 #endif
 
-#if !defined(bn_daInit)
-    #define bn_daInit() {.items = null, .length = 0, .capacity = 0}
+#if !defined(BN_ARRAY_HEADER)
+    #define BN_ARRAY_HEADER(x) ((BN_arrayHeader*)(x)-1)
 #endif
-// clang-format on
 
-#if !defined(bn_daReserve)
-#define bn_daReserve(da, expected_capacity, allocator)                         \
-    do {                                                                       \
-        if ((expected_capacity) > (da)->capacity) {                            \
-            if ((da)->capacity == 0) {                                         \
-                (da)->capacity = BN_DYNAMIC_ARRAY_INITIAL_CAPACITY;            \
-                (da)->items = (__typeof__((da)->items))bn_allocatorPush(       \
-                    (BN_AllocatorParams){                                      \
-                        (da)->capacity * sizeof(*(da)->items), false           \
-                    },                                                         \
-                    (allocator)                                                \
-                );                                                             \
+#if !defined(BN_ARRAY_GROW_FORMULA)
+    #define BN_ARRAY_GROW_FORMULA(x) (2 * (x) + 8)
+#endif
+
+#if !defined(bn_arrayLength)
+    #define bn_arrayLength(x) (BN_ARRAY_HEADER(x)->length)
+#endif
+#if !defined(bn_arrayCapacity)
+    #define bn_arrayCapacity(x) (BN_ARRAY_HEADER(x)->capacity)
+#endif
+#if !defined(bn_arrayAllocator)
+    #define bn_arrayAllocator(x) (BN_ARRAY_HEADER(x)->allocator)
+#endif
+
+#if !defined(bn_arrayInitReserve)
+    #define bn_arrayInitReserve(x, allocator_, capacity_)                      \
+        do {                                                                   \
+            void** bn__array_ = (void**)&(x);                                  \
+            usize bn__capacity = (usize)(capacity_);                           \
+            BN_arrayHeader* bn__ah = (BN_arrayHeader*)bn_allocatorPush(        \
+                (BN_AllocatorParams){                                          \
+                    .size =                                                    \
+                        sizeof(BN_arrayHeader) + sizeof(*(x)) * bn__capacity,  \
+                    .non_zero = false                                          \
+                },                                                             \
+                (allocator_)                                                   \
+            );                                                                 \
+            assert(bn__ah != null);                                            \
+            if (bn__ah == null) {                                              \
+                *bn__array_ = null;                                            \
             } else {                                                           \
-                usize old_capacity = (da)->capacity;                           \
-                while ((expected_capacity) > (da)->capacity) {                 \
-                    (da)->capacity *= 2;                                       \
-                }                                                              \
-                void* new_entries = bn_allocatorPush(                          \
-                    (BN_AllocatorParams){                                      \
-                        (da)->capacity * sizeof(*(da)->items), false           \
-                    },                                                         \
-                    (allocator)                                                \
-                );                                                             \
-                assert(new_entries != null);                                   \
-                if (new_entries != null) {                                     \
-                    memcpy(                                                    \
-                        new_entries, (da)->items,                              \
-                        (da)->length * sizeof(*(da)->items)                    \
-                    );                                                         \
-                    bn_allocatorFree((allocator), (da)->items);                \
-                    (da)->items = (__typeof__((da)->items))new_entries;        \
-                } else {                                                       \
-                    (da)->capacity = old_capacity;                             \
-                }                                                              \
+                bn__ah->allocator = (allocator_);                              \
+                bn__ah->length = 0;                                            \
+                bn__ah->capacity = bn__capacity;                               \
+                *bn__array_ = (void*)(bn__ah + 1);                             \
             }                                                                  \
-            assert((da)->items != null);                                       \
-        }                                                                      \
-    } while (0)
+        } while (0)
 #endif
 
-#if !defined(bn_daAppend)
-#define bn_daAppend(da, item, allocator)                                       \
-    do {                                                                       \
-        bn_daReserve((da), (da)->length + 1, (allocator));                     \
-        (da)->items[(da)->length++] = (item);                                  \
-    } while (0)
+#if !defined(bn_arrayInit)
+    #define bn_arrayInit(x, allocator)                                         \
+        bn_arrayInitReserve(x, allocator, BN_ARRAY_GROW_FORMULA(0))
 #endif
 
-#if !defined(bn_daAppendMany)
-#define bn_daAppendMany(da, new_items, new_items_count, allocator)             \
-    do {                                                                       \
-        bn_daReserve((da), (da)->length + (new_items_count), (allocator));     \
-        memcpy(                                                                \
-            (da)->items + (da)->length, (new_items),                           \
-            (new_items_count) * sizeof(*(da)->items)                           \
-        );                                                                     \
-        (da)->length += (new_items_count);                                     \
-    } while (0)
+#if !defined(bn_arraySetCapacity)
+    #define bn_arraySetCapacity(x, capacity)                                   \
+        do {                                                                   \
+            if ((x) != null) {                                                 \
+                void** bn__array_ = (void**)&(x);                              \
+                *bn__array_ =                                                  \
+                    bn__arraySetCapacity((x), (usize)(capacity), sizeof(*(x)));\
+            }                                                                  \
+        } while (0)
 #endif
 
-#if !defined(bn_daFree)
-#define bn_daFree(da, allocator)                                               \
-    do {                                                                       \
-        bn_allocatorFree((allocator), (da)->items);                            \
-        (da)->items = null;                                                    \
-        (da)->length = 0;                                                      \
-        (da)->capacity = 0;                                                    \
-    } while (0)
+#if !defined(bn_arrayGrow)
+    #define bn_arrayGrow(x, min_capacity)                                      \
+        do {                                                                   \
+            usize bn__new_capacity =                                           \
+                BN_ARRAY_GROW_FORMULA(bn_arrayCapacity(x));                    \
+            if (bn__new_capacity < (usize)(min_capacity)) {                    \
+                bn__new_capacity = (usize)(min_capacity);                      \
+            }                                                                  \
+            bn_arraySetCapacity(x, bn__new_capacity);                          \
+        } while (0)
 #endif
 
-#if !defined(bn_daResize)
-#define bn_daResize(da, new_size, allocator)                                   \
-    do {                                                                       \
-        bn_daReserve((da), new_size, (allocator));                             \
-        (da)->length = (new_size);                                             \
-    } while (0)
+#if !defined(bn_arrayAppend)
+    #define bn_arrayAppend(x, item)                                            \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            if (bn_arrayCapacity(x) < bn_arrayLength(x) + 1) {                 \
+                bn_arrayGrow(x, 0);                                            \
+            }                                                                  \
+            assert(bn_arrayCapacity(x) > bn_arrayLength(x));                   \
+            (x)[bn_arrayLength(x)++] = (item);                                 \
+        } while (0)
 #endif
 
-typedef struct {
-    char* items;
-    usize length;
-    usize capacity;
-} BN_stringBuilder;
+#if !defined(bn_arrayAppendMany)
+    #define bn_arrayAppendMany(x, items, item_count)                           \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            usize bn__item_count = (usize)(item_count);                        \
+            assert(sizeof((items)[0]) == sizeof((x)[0]));                      \
+            if (bn_arrayCapacity(x) < bn_arrayLength(x) + bn__item_count) {    \
+                bn_arrayGrow(x, bn_arrayLength(x) + bn__item_count);           \
+            }                                                                  \
+            memcpy(                                                            \
+                (x) + bn_arrayLength(x), (items),                              \
+                sizeof((x)[0]) * bn__item_count                                \
+            );                                                                 \
+            bn_arrayLength(x) += bn__item_count;                               \
+        } while (0)
+#endif
+
+#if !defined(bn_arrayPop)
+    #define bn_arrayPop(x)                                                     \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            assert(bn_arrayLength(x) > 0);                                     \
+            bn_arrayLength(x)--;                                               \
+        } while (0)
+#endif
+
+#if !defined(bn_arrayClear)
+    #define bn_arrayClear(x)                                                   \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            bn_arrayLength(x) = 0;                                             \
+        } while (0)
+#endif
+
+#if !defined(bn_arrayResize)
+    #define bn_arrayResize(x, new_length)                                      \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            usize bn__new_length = (usize)(new_length);                        \
+            if (bn_arrayCapacity(x) < bn__new_length) {                        \
+                bn_arrayGrow(x, bn__new_length);                               \
+            }                                                                  \
+            bn_arrayLength(x) = bn__new_length;                                \
+        } while (0)
+#endif
+
+#if !defined(bn_arrayReserve)
+    #define bn_arrayReserve(x, new_capacity)                                   \
+        do {                                                                   \
+            assert((x) != null);                                               \
+            if (bn_arrayCapacity(x) < (usize)(new_capacity)) {                 \
+                bn_arraySetCapacity(x, new_capacity);                          \
+            }                                                                  \
+        } while (0)
+#endif
+
+#if !defined(bn_arrayFree)
+    #define bn_arrayFree(x)                                                    \
+        do {                                                                   \
+            if ((x) != null) {                                                 \
+                BN_arrayHeader* bn__ah = BN_ARRAY_HEADER(x);                   \
+                bn_allocatorFree(bn__ah->allocator, bn__ah);                   \
+                (x) = null;                                                    \
+            }                                                                  \
+        } while (0)
+#endif
+// clang-format on
+
+static_assert(BN_ARRAY_GROW_FORMULA(0) > 0, "");
+
+typedef bn_array(char) BN_stringBuilder;
 
 void bn_stringBuilderAppendf(
     BN_stringBuilder* builder, BN_Allocator* allocator, const char* fmt, ...
@@ -915,8 +975,13 @@ void bn_destroyArena(BN_Arena* arena) {
 #endif
 }
 
-void* bn_arenaPush(BN_Arena** arena, usize size, b8 non_zero) {
-    usize pos_aligned = bn_alignPow2((*arena)->pos, BN_ARENA_ALIGN);
+void* bn_arenaPush(BN_Arena** arena, usize size, usize alignment, b8 non_zero) {
+    if (alignment == 0) {
+        alignment = BN_ALLOCATOR_ALIGN;
+    }
+    assert(bn_isPow2(alignment));
+
+    usize pos_aligned = bn_alignPow2((*arena)->pos, alignment);
     usize new_pos = pos_aligned + size;
 
     // Grow arena if needed
@@ -967,6 +1032,59 @@ void* bn_arenaPush(BN_Arena** arena, usize size, b8 non_zero) {
     }
 
     return out;
+}
+
+b8 bn_arenaTryExtend(
+    BN_Arena** arena, void* ptr, usize old_size, usize new_size
+) {
+    if (ptr == null || new_size <= old_size) {
+        return false;
+    }
+
+    u8* block_end = (u8*)ptr + old_size;
+    if (block_end != (u8*)*arena + (*arena)->pos) {
+        return false;
+    }
+
+    usize new_pos = (usize)(block_end - (u8*)*arena) + (new_size - old_size);
+    if (new_pos > (*arena)->reserve_size) {
+        return false;
+    }
+
+    usize prev_max_used_pos = (*arena)->max_used_pos;
+
+    if (new_pos > (*arena)->commit_pos) {
+        usize new_commit_pos = new_pos;
+        new_commit_pos += (*arena)->commit_size - 1;
+        new_commit_pos -= new_commit_pos % (*arena)->commit_size;
+        new_commit_pos = bn_min(new_commit_pos, (*arena)->reserve_size);
+
+#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
+        u8* mem = (u8*)*arena + (*arena)->commit_pos;
+        usize commit_size = new_commit_pos - (*arena)->commit_pos;
+
+        if (!bn_platformMemCommit(mem, commit_size)) {
+            return false;
+        }
+#endif
+
+        (*arena)->commit_pos = new_commit_pos;
+    }
+
+    b8 reused = true;
+#if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
+    reused = block_end < (u8*)*arena + prev_max_used_pos;
+#endif
+    if (reused) {
+        memset(block_end, 0, new_size - old_size);
+    }
+
+    (*arena)->pos = new_pos;
+    if (new_pos > prev_max_used_pos) {
+        (*arena)->max_used_pos = new_pos;
+    }
+
+    return true;
 }
 
 BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
@@ -1045,7 +1163,13 @@ void bn_endTempArena(BN_TempArena temp) {
     bn_arenaPopTo(temp.arena, temp.start_pos);
 }
 
-void* bn_heapAllocatorPush(usize size, b8 non_zero) {
+void* bn_heapAllocatorPush(usize size, usize alignment, b8 non_zero) {
+    if (alignment == 0) {
+        alignment = BN_ALLOCATOR_ALIGN;
+    }
+    assert(bn_isPow2(alignment));
+    assert(alignment <= sizeof(void*));
+
     usize block_size = size + sizeof(usize);
 #if defined(BN_ALLOCATOR_BACKEND_VIRTUAL_MEMORY)
     usize page_size = bn_platformGetPageSize();
@@ -1162,19 +1286,23 @@ void* bn_allocatorPush(BN_AllocatorParams params, BN_Allocator* alloc) {
     case BN_AllocatorType_ArenaStatic:
     case BN_AllocatorType_ArenaGrowing: {
         return bn_arenaPush(
-            (BN_Arena**)&alloc->data, params.size, params.non_zero
+            (BN_Arena**)&alloc->data, params.size, params.alignment,
+            params.non_zero
         );
     }
     case BN_AllocatorType_TempAllocator: {
         void* mem = bn_arenaPush(
-            (BN_Arena**)&alloc->_temp.arena, params.size, params.non_zero
+            (BN_Arena**)&alloc->_temp.arena, params.size, params.alignment,
+            params.non_zero
         );
         alloc->data = alloc->_temp.arena;
         return mem;
     }
     case BN_AllocatorType_HeapAllocator:
     default:
-        return bn_heapAllocatorPush(params.size, params.non_zero);
+        return bn_heapAllocatorPush(
+            params.size, params.alignment, params.non_zero
+        );
     }
 }
 
@@ -1209,6 +1337,74 @@ void bn_allocatorFreeAll(BN_Allocator* alloc) {
     alloc->size = 0;
 }
 
+void* bn__arraySetCapacity(void* array, usize capacity, usize element_size) {
+    BN_arrayHeader* old_header = BN_ARRAY_HEADER(array);
+
+    assert(element_size > 0);
+
+    if (capacity == old_header->capacity) {
+        return array;
+    }
+
+    if (capacity > old_header->capacity) {
+        BN_Allocator* a = old_header->allocator;
+        usize old_block =
+            sizeof(BN_arrayHeader) + element_size * old_header->capacity;
+        usize new_block = sizeof(BN_arrayHeader) + element_size * capacity;
+        b8 extended = false;
+
+        switch (a->type) {
+        case BN_AllocatorType_ArenaStatic:
+        case BN_AllocatorType_ArenaGrowing:
+            extended = bn_arenaTryExtend(
+                (BN_Arena**)&a->data, old_header, old_block, new_block
+            );
+            break;
+        case BN_AllocatorType_TempAllocator:
+            extended = bn_arenaTryExtend(
+                (BN_Arena**)&a->_temp.arena, old_header, old_block, new_block
+            );
+            a->data = a->_temp.arena;
+            break;
+        case BN_AllocatorType_HeapAllocator:
+        default:
+            break;
+        }
+
+        if (extended) {
+            old_header->capacity = capacity;
+            return array;
+        }
+    }
+
+    if (capacity < old_header->length) {
+        old_header->length = capacity;
+    }
+
+    usize copy_size =
+        sizeof(BN_arrayHeader) + element_size * old_header->length;
+
+    BN_arrayHeader* new_header = (BN_arrayHeader*)bn_allocatorPush(
+        (BN_AllocatorParams){
+            .size = sizeof(BN_arrayHeader) + element_size * capacity,
+            .non_zero = false,
+        },
+        old_header->allocator
+    );
+    assert(new_header != null);
+    if (new_header == null) {
+        return array;
+    }
+
+    memcpy(new_header, old_header, copy_size);
+    new_header->allocator = old_header->allocator;
+    new_header->length = old_header->length;
+    new_header->capacity = capacity;
+
+    bn_allocatorFree(old_header->allocator, old_header);
+    return new_header + 1;
+}
+
 void bn_stringBuilderAppendf(
     BN_stringBuilder* builder, BN_Allocator* allocator, const char* fmt, ...
 ) {
@@ -1220,22 +1416,31 @@ void bn_stringBuilderAppendf(
 
     assert(n >= 0);
 
-    bn_daReserve(builder, builder->length + (usize)n + 1, allocator);
+    usize required = (usize)n + 1;
+    if (*builder == null) {
+        bn_arrayInitReserve(*builder, allocator, required);
+    } else if (
+        bn_arrayCapacity(*builder) < bn_arrayLength(*builder) + required
+    ) {
+        bn_arrayReserve(*builder, bn_arrayLength(*builder) + required);
+    }
 
-    char* dest = builder->items + builder->length;
+    char* dest = *builder + bn_arrayLength(*builder);
 
     va_start(args, fmt);
     vsnprintf(dest, (usize)n + 1, fmt, args);
     va_end(args);
 
-    builder->length += (usize)n;
+    bn_arrayLength(*builder) += (usize)n;
 }
 
 String bn_stringBuilderToString(BN_stringBuilder* builder) {
-    return (String){
-        .ptr = builder->items,
-        .length = builder->length,
-    };
+    String out = {0};
+    if (*builder != null) {
+        out.ptr = *builder;
+        out.length = bn_arrayLength(*builder);
+    }
+    return out;
 }
 
 u32 bn_fvn32aHash(u8* data, usize length) {
@@ -1284,7 +1489,8 @@ void bn_hashTableReserve(
 
         table->items = (BN_HashTableEntry*)bn_allocatorPush(
             (BN_AllocatorParams){
-                table->capacity * sizeof(*table->items), false
+                .size = table->capacity * sizeof(*table->items),
+                .non_zero = false,
             },
             allocator
         );
