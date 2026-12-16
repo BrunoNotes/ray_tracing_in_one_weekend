@@ -119,6 +119,7 @@ extern "C" {
 #if defined(BN_PLATFORM_WINDOWS)
     #include <windows.h>
     #include <io.h>
+    #include <direct.h>
 #else
     #include <sys/mman.h>
     #include <sys/stat.h>
