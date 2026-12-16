@@ -122,12 +122,7 @@ void cameraRender(Camera* camera, bn_array(HitRecord) world) {
 
     // render
     // https://en.wikipedia.org/wiki/Netpbm
-    FILE* f_ptr;
-#if defined(BN_PLATFORM_WINDOWS)
-    fopen_s(&f_ptr, "image.ppm", "w");
-#else
-    f_ptr = fopen("image.ppm", "w");
-#endif
+    FILE* f_ptr = bn_fileOpen(strLit("image.ppm"), BN_FileMode_Write);
 
     fprintf(f_ptr, "P3\n");
     fprintf(f_ptr, "%d %d\n", camera->img_width, camera->img_height);
@@ -154,5 +149,5 @@ void cameraRender(Camera* camera, bn_array(HitRecord) world) {
     }
     bn_logInfof("Done");
 
-    fclose(f_ptr);
+    bn_fileClose(f_ptr);
 }

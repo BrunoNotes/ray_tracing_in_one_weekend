@@ -113,6 +113,7 @@ extern "C" {
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <errno.h>
 
 // clang-format off
 #if defined(BN_PLATFORM_WINDOWS)
@@ -239,18 +240,18 @@ typedef ptrdiff_t isize;
     #define f64_Max 1.7976931348623157e+308
 #endif
 
-#if !defined(null)
+#if !defined(NULL)
     #if defined(__cplusplus)
         #if __cplusplus >= 201103L
-            #define null nullptr
+            #define NULL nullptr
         #else
-            #define null 0
+            #define NULL 0
         #endif
     #else
         #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
-            #define null nullptr
+            #define NULL nullptr
         #else
-            #define null ((void*)0)
+            #define NULL ((void*)0)
         #endif
     #endif
 #endif
@@ -261,11 +262,16 @@ typedef ptrdiff_t isize;
 
 // clang-format on
 
+char bn_charToLower(char c);
+char bn_charToUpper(char c);
+b8 bn_charIsSpace(char c);
+b8 bn_charIsDigit(char c);
+
 #if 0 // Example
 void string_example(void) {
-    String name = stringLit("bn.h");
+    String name = strLit("bn.h");
 
-    bn_logInfof("%.*s", stringFmt(name));
+    bn_logInfof("%.*s", strFmt(name));
     assert(name.length == 4);
 }
 #endif
@@ -275,13 +281,33 @@ typedef struct {
     usize length;
 } String;
 
+// TODO: make a sort string
+// TODO: make a trim string
+
 // clang-format off
-#if !defined(stringLit)
-    #define stringLit(s) (String){(char*)(s), sizeof((s)) - 1} // makes a string from char*
+#if !defined(strLit)
+    #define strLit(s) (String){(char*)(s), sizeof((s)) - 1} // makes a string from char*
 #endif
-#if !defined(stringFmt)
-    #define stringFmt(s) (s).length, (s).ptr // to be used with "%.*s" in printf for example
+#if !defined(strFmt)
+    #define strFmt(s) (s).length, (s).ptr // to be used with "%.*s" in printf for example
 #endif
+
+#if !defined(strLitAlloc)
+    #define strLitAlloc(s, alloc) ({                                           \
+            String* result = bn_allocPushStruct((alloc), String);              \
+            *result = strLit(s);                                               \
+            result;                                                            \
+        })
+#endif
+
+#if !defined(strClone)
+    #define strClone(src, alloc) bn_strClone((src), (alloc))
+#endif
+
+void bn_strToLower(String* str);
+void bn_strToUpper(String* str);
+String bn_strToLowerBuf(String src, char* buf, usize cap);
+String bn_strToUpperBuf(String src, char* buf, usize cap);
 
 #if !defined(byte)
     #define byte 1
@@ -410,7 +436,7 @@ void bn_log(BN_LogLevel level, const char* fmt, ...);
 
 static BN_LogLevel bn_default_log_level =
     BN_DEBUG ? BN_LogLevel_Debug : BN_LogLevel_Info;
-static BN_LogHandler* bn_logHandler = null;
+static BN_LogHandler* bn_logHandler = NULL;
 
 usize bn_platformGetPageSize(void);
 void* bn_platformMemReserve(usize size);
@@ -569,7 +595,7 @@ void bn_allocatorFreeAll(BN_Allocator* alloc);
 
 #if 0 // Example
 void array_example(BN_Allocator* arena) {
-    bn_array(i32) items = null;
+    bn_array(i32) items = NULL;
     bn_arrayInit(items, arena);
 
     bn_arrayAppend(items, 1);
@@ -590,13 +616,13 @@ void array_example(BN_Allocator* arena) {
     bn_arrayClear(items);                          // length to 0, keeps memory
     assert(bn_arrayCapacity(items) > 0);
 
-    assert(items != null);
+    assert(items != NULL);
 
     bn_arrayFree(items);
 }
 #endif
 
-// based on gb_array (gn.h)
+// based on gb_array (gb.h)
 typedef struct {
     BN_Allocator* allocator;
     usize length;
@@ -641,9 +667,9 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
                 },                                                             \
                 (allocator_)                                                   \
             );                                                                 \
-            assert(bn__ah != null);                                            \
-            if (bn__ah == null) {                                              \
-                *bn__array_ = null;                                            \
+            assert(bn__ah != NULL);                                            \
+            if (bn__ah == NULL) {                                              \
+                *bn__array_ = NULL;                                            \
             } else {                                                           \
                 bn__ah->allocator = (allocator_);                              \
                 bn__ah->length = 0;                                            \
@@ -661,7 +687,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arraySetCapacity)
     #define bn_arraySetCapacity(x, capacity)                                   \
         do {                                                                   \
-            if ((x) != null) {                                                 \
+            if ((x) != NULL) {                                                 \
                 void** bn__array_ = (void**)&(x);                              \
                 *bn__array_ =                                                  \
                     bn__arraySetCapacity((x), (usize)(capacity), sizeof(*(x)));\
@@ -684,7 +710,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayAppend)
     #define bn_arrayAppend(x, item)                                            \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             if (bn_arrayCapacity(x) < bn_arrayLength(x) + 1) {                 \
                 bn_arrayGrow(x, 0);                                            \
             }                                                                  \
@@ -696,7 +722,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayAppendMany)
     #define bn_arrayAppendMany(x, items, item_count)                           \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             usize bn__item_count = (usize)(item_count);                        \
             assert(sizeof((items)[0]) == sizeof((x)[0]));                      \
             if (bn_arrayCapacity(x) < bn_arrayLength(x) + bn__item_count) {    \
@@ -713,7 +739,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayPop)
     #define bn_arrayPop(x)                                                     \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             assert(bn_arrayLength(x) > 0);                                     \
             bn_arrayLength(x)--;                                               \
         } while (0)
@@ -722,7 +748,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayClear)
     #define bn_arrayClear(x)                                                   \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             bn_arrayLength(x) = 0;                                             \
         } while (0)
 #endif
@@ -730,7 +756,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayResize)
     #define bn_arrayResize(x, new_length)                                      \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             usize bn__new_length = (usize)(new_length);                        \
             if (bn_arrayCapacity(x) < bn__new_length) {                        \
                 bn_arrayGrow(x, bn__new_length);                               \
@@ -742,7 +768,7 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayReserve)
     #define bn_arrayReserve(x, new_capacity)                                   \
         do {                                                                   \
-            assert((x) != null);                                               \
+            assert((x) != NULL);                                               \
             if (bn_arrayCapacity(x) < (usize)(new_capacity)) {                 \
                 bn_arraySetCapacity(x, new_capacity);                          \
             }                                                                  \
@@ -752,10 +778,10 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size);
 #if !defined(bn_arrayFree)
     #define bn_arrayFree(x)                                                    \
         do {                                                                   \
-            if ((x) != null) {                                                 \
+            if ((x) != NULL) {                                                 \
                 BN_arrayHeader* bn__ah = BN_ARRAY_HEADER(x);                   \
                 bn_allocatorFree(bn__ah->allocator, bn__ah);                   \
-                (x) = null;                                                    \
+                (x) = NULL;                                                    \
             }                                                                  \
         } while (0)
 #endif
@@ -765,14 +791,14 @@ static_assert(BN_ARRAY_GROW_FORMULA(0) > 0, "");
 
 #if 0 // Example
 void string_builder_example(BN_Allocator* arena) {
-    BN_stringBuilder sb = null; // lazily initialized on first appendf
+    BN_stringBuilder sb = NULL; // lazily initialized on first appendf
 
     for (i32 i = 0; i < 10; i++) {
         bn_stringBuilderAppendf(&sb, arena, "%d ", i);
     }
 
     String line = bn_stringBuilderToString(&sb);
-    bn_logInfof("%.*s", stringFmt(line)); // "0 1 2 3 4 5 6 7 8 9 "
+    bn_logInfof("%.*s", strFmt(line)); // "0 1 2 3 4 5 6 7 8 9 "
 
     bn_arrayFree(sb);
 }
@@ -809,13 +835,13 @@ void hash_table_example(BN_Allocator* arena) {
     i32 width = 800, height = 600;
 
     bn_htAppend(&settings, "width", &width, arena); // literal keys via macros
-    bn_hashTableAppend(&settings, stringLit("height"), &height, arena);
+    bn_hashTableAppend(&settings, strLit("height"), &height, arena);
 
     i32* found = bn_htGet(&settings, "width");
-    if (found != null) {
+    if (found != NULL) {
         *found = 1920; // values are stored by pointer
     }
-    assert(bn_htGet(&settings, "missing") == null);
+    assert(bn_htGet(&settings, "missing") == NULL);
 
     bn_hashTableFree(&settings, arena);
 }
@@ -839,7 +865,7 @@ typedef struct {
 #endif
 
 #if !defined(bn_htInit)
-    #define bn_htInit() {.items = null, .length = 0, .capacity = 0}
+    #define bn_htInit() {.items = NULL, .length = 0, .capacity = 0}
 #endif
 // clang-format on
 
@@ -856,19 +882,88 @@ void bn_hashTableAppend(
 // clang-format off
 #if !defined(bn_htAppend)
     #define bn_htAppend(ht, key, value, allocator)                             \
-        bn_hashTableAppend(ht, stringLit(key), (void*)value, (allocator))
+        bn_hashTableAppend(ht, strLit(key), (void*)value, (allocator))
 #endif
 
 #if !defined(bn_htGet)
-    #define bn_htGet(ht, key) bn_hashTableGet(ht, stringLit(key))
+    #define bn_htGet(ht, key) bn_hashTableGet(ht, strLit(key))
 #endif
 // clang-format on
+
+b8 bn_mkdirIfNotExists(String path);
+
+typedef enum {
+    BN_FileMode_Read,
+    BN_FileMode_Write,
+    BN_FileMode_Append,
+} BN_FileMode;
+
+FILE* bn_fileOpen(String path, BN_FileMode mode);
+void bn_fileClose(FILE* file);
+
+String* bn_strAlloc(const char* ptr, usize length, BN_Allocator* alloc);
+String* bn_strClone(String src, BN_Allocator* alloc);
 
 // ----------------------------------------------------------------------------
 // init BN_IMPLEMENTATION
 // ----------------------------------------------------------------------------
 
 #if defined(BN_IMPLEMENTATION)
+
+inline char bn_charToLower(char c) {
+    if (c >= 'A' && c <= 'Z')
+        return 'a' + (c - 'A');
+    return c;
+}
+
+inline char bn_charToUpper(char c) {
+    if (c >= 'a' && c <= 'z')
+        return 'A' + (c - 'a');
+    return c;
+}
+
+inline b8 bn_charIsSpace(char c) {
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
+        c == '\v')
+        return true;
+    return false;
+}
+
+inline b8 bn_charIsDigit(char c) {
+    if (c >= '0' && c <= '9')
+        return true;
+    return false;
+}
+
+inline void bn_strToLower(String* str) {
+    if (!str->ptr)
+        return;
+    for (usize i = 0; i < str->length; i++) {
+        str->ptr[i] = bn_charToLower(str->ptr[i]);
+    }
+}
+
+inline void bn_strToUpper(String* str) {
+    for (usize i = 0; i < str->length; i++) {
+        str->ptr[i] = bn_charToUpper(str->ptr[i]);
+    }
+}
+
+inline String bn_strToLowerBuf(String src, char* buf, usize cap) {
+    usize n = src.length < cap - 1 ? src.length : cap - 1;
+    for (usize i = 0; i < n; i++)
+        buf[i] = bn_charToLower(src.ptr[i]);
+    buf[n] = '\0';
+    return (String){buf, n};
+}
+
+inline String bn_strToUpperBuf(String src, char* buf, usize cap) {
+    usize n = src.length < cap - 1 ? src.length : cap - 1;
+    for (usize i = 0; i < n; i++)
+        buf[i] = bn_charToUpper(src.ptr[i]);
+    buf[n] = '\0';
+    return (String){buf, n};
+}
 
 // clang-format off
 #if !defined(BN_ANSI_ESC)
@@ -944,7 +1039,7 @@ void bn_log(BN_LogLevel level, const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
 
-    if (bn_logHandler != null) {
+    if (bn_logHandler != NULL) {
         bn_logHandler(
             (BN_LogOpts){
                 .level = level,
@@ -973,13 +1068,13 @@ static void bn_printLastWindowsError(const char* contextMessage) {
         return; // No error occurred
     }
 
-    LPSTR message_buffer = null;
+    LPSTR message_buffer = NULL;
 
     size_t size = FormatMessageA(
         FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
             FORMAT_MESSAGE_IGNORE_INSERTS,
-        null, error_message_id, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-        (LPSTR)&message_buffer, 0, null
+        NULL, error_message_id, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+        (LPSTR)&message_buffer, 0, NULL
     );
 
     if (size > 0) {
@@ -1004,12 +1099,12 @@ usize bn_platformGetPageSize(void) {
 }
 
 void* bn_platformMemReserve(usize size) {
-    return VirtualAlloc(null, size, MEM_RESERVE, PAGE_READWRITE);
+    return VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_READWRITE);
 }
 
 b8 bn_platformMemCommit(void* ptr, usize size) {
     void* ret = VirtualAlloc(ptr, size, MEM_COMMIT, PAGE_READWRITE);
-    return ret != null;
+    return ret != NULL;
 }
 
 b8 bn_platformMemDecommit(void* ptr, usize size) {
@@ -1044,9 +1139,9 @@ void* bn_platformMemReserve(usize size) {
 #if defined(MAP_NORESERVE)
     flags |= MAP_NORESERVE;
 #endif
-    void* out = mmap(null, size, PROT_NONE, flags, -1, 0);
+    void* out = mmap(NULL, size, PROT_NONE, flags, -1, 0);
     if (out == MAP_FAILED) {
-        return null;
+        return NULL;
     }
     return out;
 }
@@ -1085,12 +1180,12 @@ bn_initArena(usize reserve_size, usize commit_size, BN_ArenaType type) {
     BN_Arena* arena = (BN_Arena*)bn_platformMemReserve(reserve_size);
 
     if (!bn_platformMemCommit(arena, commit_size)) {
-        return null;
+        return NULL;
     }
 #else
     reserve_size = bn_alignPow2(reserve_size, BN_ALLOCATOR_MIN_SIZE);
     BN_Arena* arena = (BN_Arena*)malloc(reserve_size);
-    assert(arena != null);
+    assert(arena != NULL);
 #endif
 
     arena->reserve_size = reserve_size;
@@ -1125,11 +1220,11 @@ void* bn_arenaPush(BN_Arena** arena, usize size, usize alignment, b8 non_zero) {
     // Grow arena if needed
     if (new_pos > (*arena)->reserve_size) {
         if ((*arena)->type != BN_ArenaType_Growing) {
-            return null;
+            return NULL;
         }
         *arena = bn_arenaRealloc(*arena, new_pos);
         if (new_pos > (*arena)->reserve_size) {
-            return null;
+            return NULL;
         }
     }
 
@@ -1144,7 +1239,7 @@ void* bn_arenaPush(BN_Arena** arena, usize size, usize alignment, b8 non_zero) {
         usize commit_size = new_commit_pos - (*arena)->commit_pos;
 
         if (!bn_platformMemCommit(mem, commit_size)) {
-            return null;
+            return NULL;
         }
 #endif
 
@@ -1175,7 +1270,7 @@ void* bn_arenaPush(BN_Arena** arena, usize size, usize alignment, b8 non_zero) {
 b8 bn_arenaTryExtend(
     BN_Arena** arena, void* ptr, usize old_size, usize new_size
 ) {
-    if (ptr == null || new_size <= old_size) {
+    if (ptr == NULL || new_size <= old_size) {
         return false;
     }
 
@@ -1238,7 +1333,7 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     new_reserve_size = bn_alignPow2(new_reserve_size, page_size);
 
     BN_Arena* new_arena = (BN_Arena*)bn_platformMemReserve(new_reserve_size);
-    assert(new_arena != null);
+    assert(new_arena != NULL);
 
     usize live_bytes = arena->max_used_pos;
     if (live_bytes < pos) {
@@ -1266,7 +1361,7 @@ BN_Arena* bn_arenaRealloc(BN_Arena* arena, usize new_pos) {
     new_reserve_size = bn_alignPow2(new_reserve_size, BN_ALLOCATOR_MIN_SIZE);
 
     BN_Arena* new_arena = (BN_Arena*)realloc(arena, new_reserve_size);
-    if (new_arena == null) {
+    if (new_arena == NULL) {
         return arena;
     }
 
@@ -1313,16 +1408,16 @@ void* bn_heapAllocatorPush(usize size, usize alignment, b8 non_zero) {
     usize page_size = bn_platformGetPageSize();
     block_size = bn_alignPow2(block_size, page_size);
     u8* base = (u8*)bn_platformMemReserve(block_size);
-    assert(base != null);
+    assert(base != NULL);
 
     if (!bn_platformMemCommit(base, block_size)) {
         bn_platformMemRelease(base, block_size);
-        return null;
+        return NULL;
     }
 #else
     block_size = bn_alignPow2(block_size, BN_ALLOCATOR_MIN_SIZE);
     u8* base = (u8*)malloc(block_size);
-    assert(base != null);
+    assert(base != NULL);
 #endif
 
     *(usize*)base = block_size;
@@ -1342,7 +1437,7 @@ void* bn_heapAllocatorPush(usize size, usize alignment, b8 non_zero) {
 
 void bn_heapAllocatorFree(void* data, usize size) {
     (void)size;
-    if (data == null) {
+    if (data == NULL) {
         return;
     }
 
@@ -1393,7 +1488,7 @@ BN_Allocator bn_initAllocator(BN_AllocatorInitParams params) {
         break;
     case BN_AllocatorType_HeapAllocator:
     default:
-        alloc.data = null;
+        alloc.data = NULL;
         alloc.size = 0;
         break;
     }
@@ -1529,8 +1624,8 @@ void* bn__arraySetCapacity(void* array, usize capacity, usize element_size) {
         },
         old_header->allocator
     );
-    assert(new_header != null);
-    if (new_header == null) {
+    assert(new_header != NULL);
+    if (new_header == NULL) {
         return array;
     }
 
@@ -1549,13 +1644,13 @@ void bn_stringBuilderAppendf(
     va_list args;
 
     va_start(args, fmt);
-    int n = vsnprintf(null, 0, fmt, args);
+    int n = vsnprintf(NULL, 0, fmt, args);
     va_end(args);
 
     assert(n >= 0);
 
     usize required = (usize)n + 1;
-    if (*builder == null) {
+    if (*builder == NULL) {
         bn_arrayInitReserve(*builder, allocator, required);
     } else if (
         bn_arrayCapacity(*builder) < bn_arrayLength(*builder) + required
@@ -1574,7 +1669,7 @@ void bn_stringBuilderAppendf(
 
 String bn_stringBuilderToString(BN_stringBuilder* builder) {
     String out = {0};
-    if (*builder != null) {
+    if (*builder != NULL) {
         out.ptr = *builder;
         out.length = bn_arrayLength(*builder);
     }
@@ -1994,12 +2089,12 @@ u64 bn_murmur64_seed(void const* data, usize len, u64 seed) {
 
 static usize
 bn_hashTableProbeHashed(BN_HashTable* table, String key, u64 hash) {
-    assert(table->items != null && table->capacity != 0);
+    assert(table->items != NULL && table->capacity != 0);
 
     usize mask = table->capacity - 1;
     usize idx = (usize)hash & mask;
 
-    while (table->items[idx].key.ptr != null) {
+    while (table->items[idx].key.ptr != NULL) {
         if (table->items[idx].hash == hash) {
             String* existing = &table->items[idx].key;
             if (existing->length == key.length &&
@@ -2033,10 +2128,10 @@ void bn_hashTableReserve(
             },
             allocator
         );
-        assert(table->items != null);
+        assert(table->items != NULL);
 
         for (usize i = 0; i < old_capacity; i++) {
-            if (old_items[i].key.ptr != null) {
+            if (old_items[i].key.ptr != NULL) {
                 usize idx = bn_hashTableProbeHashed(
                     table, old_items[i].key, old_items[i].hash
                 );
@@ -2044,7 +2139,7 @@ void bn_hashTableReserve(
             }
         }
 
-        if (old_items != null) {
+        if (old_items != NULL) {
             bn_allocatorFree(allocator, old_items);
         }
     }
@@ -2052,7 +2147,7 @@ void bn_hashTableReserve(
 
 void bn_hashTableFree(BN_HashTable* table, BN_Allocator* allocator) {
     bn_allocatorFree(allocator, table->items);
-    table->items = null;
+    table->items = NULL;
     table->length = 0;
     table->capacity = 0;
 }
@@ -2063,8 +2158,8 @@ usize bn_hashTableLinearProbe(BN_HashTable* table, String key) {
 }
 
 void* bn_hashTableGet(BN_HashTable* table, String key) {
-    if (table->items == null || table->length == 0) {
-        return null;
+    if (table->items == NULL || table->length == 0) {
+        return NULL;
     }
 
     usize idx = bn_hashTableLinearProbe(table, key);
@@ -2074,19 +2169,93 @@ void* bn_hashTableGet(BN_HashTable* table, String key) {
 void bn_hashTableAppend(
     BN_HashTable* table, String key, void* value, BN_Allocator* allocator
 ) {
-    assert(value != null);
+    assert(value != NULL);
 
     bn_hashTableReserve(table, (table->length + 1) * 2, allocator);
 
     u64 hash = bn_murmur64(key.ptr, key.length);
     usize idx = bn_hashTableProbeHashed(table, key, hash);
 
-    if (table->items[idx].key.ptr == null) {
+    if (table->items[idx].key.ptr == NULL) {
         table->items[idx].key = key;
         table->items[idx].hash = hash;
         table->length++;
     }
     table->items[idx].value = value;
+}
+
+b8 bn_mkdirIfNotExists(String path) {
+#if defined(BN_PLATFORM_WINDOWS)
+    i32 result = _mkdir(path.ptr);
+#else
+    i32 result = mkdir(path.ptr, 0755);
+#endif
+
+    if (result < 0) {
+        if (errno == EEXIST) {
+            bn_logWarnf("%s already exists", path.ptr);
+            return true;
+        }
+
+        bn_logErrorf("Errors creating %s", path.ptr);
+        return false;
+    }
+
+    return true;
+}
+
+FILE* bn_fileOpen(String path, BN_FileMode mode) {
+    char* file_mode;
+
+    switch (mode) {
+    case BN_FileMode_Read:
+        file_mode = "r";
+        break;
+    case BN_FileMode_Write:
+        file_mode = "w";
+        break;
+    case BN_FileMode_Append:
+        file_mode = "a";
+        break;
+    default:
+        return NULL;
+    }
+
+    FILE* f_ptr;
+#if defined(BN_PLATFORM_WINDOWS)
+    fopen_s(&f_ptr, path.ptr, file_mode);
+#else
+    f_ptr = fopen(path.ptr, file_mode);
+#endif
+
+    if (f_ptr == NULL) {
+        bn_logErrorf("Error opening file %s", path.ptr);
+        return NULL;
+    }
+
+    return f_ptr;
+}
+
+void bn_fileClose(FILE* file) {
+    fclose(file);
+}
+
+inline String* bn_strAlloc(const char* ptr, usize length, BN_Allocator* alloc) {
+    String* str = (String*)bn_allocatorPush(
+        (BN_AllocatorParams){
+            .size = sizeof(String) + length + 1, .non_zero = true
+        },
+        alloc
+    );
+    char* buf = (char*)(str + 1);
+    memcpy(buf, ptr, length);
+    buf[length] = '\0';
+    *str = (String){buf, length};
+    return str;
+}
+
+inline String* bn_strClone(String src, BN_Allocator* alloc) {
+    return bn_strAlloc(src.ptr, src.length, alloc);
 }
 
 #endif

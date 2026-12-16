@@ -18,7 +18,7 @@ int main(void) {
     });
 
     // World
-    bn_array(HitRecord) world = null;
+    bn_array(HitRecord) world = NULL;
     bn_arrayInit(world, &allocator);
 
     HitRecord sphere = (HitRecord){
