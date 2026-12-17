@@ -6,10 +6,16 @@
 #include "ray.h"
 #include "camera.h"
 
+#include "utils.c"
+#include "interval.c"
+#include "ray.c"
+#include "material.c"
+#include "camera.c"
+
 /*
    https://raytracing.github.io/books/RayTracingInOneWeekend.html
 
-   stoped at: 10. Metal
+   stoped at: 11. Dielectrics
 */
 
 int main(void) {
@@ -24,10 +30,10 @@ int main(void) {
         .albedo = {{0.1, 0.2, 0.5}}, .type = MaterialType_Lamberian
     };
     Material material_left = {
-        .albedo = {{0.8, 0.8, 0.8}}, .type = MaterialType_Metal
+        .albedo = {{0.8, 0.8, 0.8}}, .fuzz = 0.5, .type = MaterialType_Metal
     };
     Material material_right = {
-        .albedo = {{0.8, 0.6, 0.2}}, .type = MaterialType_Metal
+        .albedo = {{0.8, 0.6, 0.2}}, .fuzz = 1.0, .type = MaterialType_Metal
     };
 
     // World
