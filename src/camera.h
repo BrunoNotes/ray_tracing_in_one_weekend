@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bn.h"
+#include "material.h"
 #include "utils.h"
 #include "ray.h"
 
@@ -68,14 +69,16 @@ Color cameraRayColor(
 
     HitRecord rec;
     if (hitRecordHitArray(r, intervalInit(0.001, infinity), world, &rec)) {
-        Vec3f32 direction = vec3f32RandomOnHemisphere(rec.normal);
-        return vec3f32MultScalar(
-            cameraRayColor(
-                camera, &(Ray){.origin = rec.p, .direction = direction},
-                depth - 1, world
-            ),
-            0.5
-        );
+        Ray scattered = {0};
+        Color attenuation = {0};
+        if (materialScatter(rec.mat, r, &rec, &attenuation, &scattered)) {
+            return vec3f32Mult(
+                cameraRayColor(camera, &scattered, depth - 1, world),
+                attenuation
+            );
+        }
+
+        return (Color){0};
     }
 
     Vec3f32 unit_direction = vec3f32UnitVector(r->direction);

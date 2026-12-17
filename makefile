@@ -1,11 +1,16 @@
 config ?= debug
 
 CC := clang
-CFLAGS := -Wall -Wextra -lm -std=c11
-# DEBUG_FLAGS := -DDEBUG -g -fsanitize=address
+CFLAGS := -Wall -Wextra -std=c11
 DEBUG_FLAGS := -DDEBUG -g
 RELEASE_FLAGS := -DNDEBUG -O3
-IFLAGS := -I./vendor/include
+IFLAGS := -I./include
+
+ifeq ($(OS),Windows_NT)
+else
+	CFLAGS += -lm
+	DEBUG_FLAGS += -fsanitize=address
+endif
 
 ifeq ($(config), debug)
 	CFLAGS += $(DEBUG_FLAGS)
@@ -13,13 +18,12 @@ else
 	CFLAGS += $(RELEASE_FLAGS)
 endif
 
-.PHONY: build
-
 all: build run
 
 run:
 	./build/main.bin
 
+.PHONY: build
 build:
 	@-mkdir build
 	$(CC) src/main.c -o build/main.bin $(IFLAGS) $(CFLAGS)

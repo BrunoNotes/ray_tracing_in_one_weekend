@@ -1,6 +1,6 @@
 #pragma once
 
-#include "bn.h"
+#include "bn_math.h"
 
 typedef struct {
     f32 min, max;

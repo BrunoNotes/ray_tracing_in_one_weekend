@@ -1,6 +1,6 @@
 #pragma once
 
-#include "bn.h"
+#include "bn_math.h"
 #include "interval.h"
 
 typedef Vec3f32 Point3;
@@ -14,7 +14,7 @@ static inline f32 f32DegreesToRadians(f32 degrees) {
 }
 
 static inline f32 linearToGamma(f32 linear_component) {
-    if(linear_component > 0)
+    if (linear_component > 0)
         return sqrtf(linear_component);
 
     return 0;
@@ -77,4 +77,14 @@ static inline Vec3f32 vec3f32RandomOnHemisphere(Vec3f32 normal) {
         return on_unit_sphere;
     else
         return vec3f32Negative(on_unit_sphere);
+}
+
+static inline bool vec3f32NearZero(Vec3f32 v) {
+    f32 s = 1e-8;
+    return (bn_abs(v.elements[0]) < s) && (bn_abs(v.elements[1]) < s) &&
+           (bn_abs(v.elements[2]) < s);
+}
+
+static inline Vec3f32 vec3f32Reflect(Vec3f32 v, Vec3f32 n) {
+    return vec3f32Sub(v, vec3f32MultScalar(n, 2 * vec3f32Dot(v, n)));
 }

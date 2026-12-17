@@ -575,7 +575,7 @@ void bn_allocatorFreeAll(BN_Allocator* alloc);
         )
 #endif
 #if !defined(bn_allocPushArray)
-    #define bn_allocPushArray(alloc, T, len)                                    \
+    #define bn_allocPushArray(alloc, T, len)                                   \
         (T*)bn_allocatorPush(                                                  \
             (BN_AllocatorParams){                                              \
                 .size = sizeof(T) * (len), .non_zero = false                   \
@@ -584,7 +584,7 @@ void bn_allocatorFreeAll(BN_Allocator* alloc);
         )
 #endif
 #if !defined(bn_allocPushArrayNZ)
-    #define bn_allocPushArrayNZ(alloc, T, len)                                  \
+    #define bn_allocPushArrayNZ(alloc, T, len)                                 \
         (T*)bn_allocatorPush(                                                  \
             (BN_AllocatorParams){                                              \
                 .size = sizeof(T) * (len), .non_zero = true                    \
