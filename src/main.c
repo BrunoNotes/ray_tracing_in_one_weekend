@@ -15,7 +15,7 @@
 /*
    https://raytracing.github.io/books/RayTracingInOneWeekend.html
 
-   stoped at: 11. Dielectrics
+   stoped at: 10. Dielectrics
 */
 
 int main(void) {
